@@ -1335,3 +1335,67 @@ red, P51C-MP2 1, P51C-MP3 1, P51C-MP4 2, P51C-MP5 2, P51C-MP6 2, P51C-MP7 1 and 
 `d623a89`), with 0 warnings. No subagent, workflow or advisor call. *Next: Darie's; open are a
 board in `LIVE_BOARDS` and the first live GET (her terminal), park-and-persist on drift, extraction
 and strict mode, and eval tier 3.*
+
+**▶ P4.1 · Park-and-persist – ✅ done on branch `p41-park` (`4bece18`→`d75d4e2`, 2026-11-29), PR
+#34.** The unmet clause of ADR DoD #4, "park-and-persist resumes hot within the window and
+checkpoints cleanly past it" (Pillar 4; Darie's design of 29 Nov, P41-D1 to D11). No API call or
+network request of any kind; no request body changed on any existing path, and no header changed.
+Forks chosen 29 Nov by rex-orchestrator under Darie's delegation: P41-pk pk-1 (`Parking.resolve` and
+`Parking.wait`), P41-ui ui-1, P41-sweep sw-1 (with `mark_crashed_runs` kept as the sweep's crashed
+count), P41-b13 b13-1. **The park** (`4bece18`, P41-D1 to D5 and D8): `board.tools._parsed` raises
+`DriftError`, a `FatalToolError`, on a `ValidationError` only; a body that is not valid UTF-8, an
+unknown board and a wrong posting id still abort as before. With `run_hunt`'s `park_window_s` and
+`parking`, set together or not at all (a `ValueError` before the run opens otherwise),
+`loop._run_tool` logs the drift's fatal `ErrorEvent` as before, then `loop._park`, called from
+`_drive`, appends `AwaitingInterventionEvent` (`tool`, `error`, `window_s`), committed and then
+published, and waits through `parking.Parking.wait`, whose `asyncio.wait_for` is the one timer;
+after the wait it appends `InterventionEvent` (`resolution`: `resume`, `end` or `window_passed`). A
+resume goes on with the same run, whose next call sees the failure as the `is_error` tool result the
+projection already gives. The four `abort_reason`s of a parked run, each closing it as `needs_help`:
+"ended at intervention", "intervention window passed", "daemon shutdown while parked" and "process
+ended while parked"; the model's own `needs_help` keeps None. Neither event is in `CONTEXT_TYPES`.
+Park is off by default: `run_hunts`, the wave and every replay set none, so gym-drift still scores
+`aborted` / "tool failure". **P41-F1:** an ErrorEvent stores `repr(exc)`, so a plain subclass would
+store `DriftError('…')`, which turned the 26 Nov gym-drift replay's log digest red
+(tests/test_gym_sonnet_5_5_hunt_replay.py:642); `DriftError.__repr__` gives `FatalToolError`'s, and
+the stored text and the model's view are unchanged. **P41-F2:** in CPython 3.15.2, `wait_for` raises
+`TimeoutError` when the window's end and a click fall due in one turn of the event loop, the click
+first, though the Future holds the click and the POST answered that it applied
+(asyncio/tasks.py:494-495, asyncio/timeouts.py:108-129); `Parking.wait` keeps such a click. **The
+daemon** (`a63e559`, P41-D3, D6, D7, D9 and D10): the lifespan makes one `Parking`, puts it on
+`app.state`, and hands it to `run_scheduler` with `park_window_s` from `PARK_WINDOW_S` (120 s
+unset); `_bounded_hunt` passes both to its hunt, which keeps its slot and its connection while it
+waits. `POST /intervention {run_id, choice}` crosses one Pydantic model and calls `Parking.resolve`,
+which applies only when the run waits in this process and its Future is not done; it opens no
+connection and appends nothing. A run is parked when its newest event by `seq` is its park
+(`db.is_parked`, P41-F3): a cancel that lands then closes it `needs_help`, "daemon shutdown while
+parked", under `db.drive_to_done`, and the boot sweep (`db.sweep_open_runs`, one transaction, the
+parked update first) closes it `needs_help`, "process ended while parked", with `ended_at` from its
+last event; every other open run is `crashed` as before, and `mark_crashed_runs` returns that count.
+Neither path appends an `InterventionEvent`. **The board** (`78d8981`, P41-D11): `view` folds each
+run's open park, `ParkView(tool, error, until)`, `until` being the park event's time plus its
+window, never a clock; a live card with an open park shows Resume, End and the deadline, and
+board.js POSTs the click; the tile of an open parked run is "waiting", and once the run closes,
+cracked earth. `render` stays pure. **P41-C, expected:** a resume on gym-drift under the keyword
+baseline lists page 1 again, meets the same drift and parks again, since the baseline lists whenever
+its context holds no list result. **Wire:** bodies 1 to 12 and their headers byte-identical to
+`b9393d6`'s after each commit (the 125 requests of the prompt-cache, eval-wave, gym-preflight and
+four replay test files, compared per test); body 13, the live brain's request on gym-drift after a
+resume, `54367d4a…c106` 2838 B, pinned with its size in tests/test_prompt_cache.py, its headers but
+`content-length` body 10's; the four replays and the eval tests pass with no edit. **Tests:**
+tests/test_park.py (13, new) and one in tests/test_prompt_cache.py, tests/test_park_daemon.py (9,
+new), tests/test_park_board.py (13, new). Red on each parent: commit 1's 13 on `b9393d6` plus the
+bare names (`TypeError` on `park_window_s`, `NotImplementedError`, `KeyError`, the drift's text);
+commit 2's 9 on `4bece18` (404, `aborted` / "daemon shutdown", `crashed`, `AttributeError`,
+`KeyError`, never parked); commit 3's 11 on `a63e559` plus a bare `ParkView` (`AttributeError` on
+`park`, the tile, board.js), 2 green by design. No existing test changed; tests/test_prompt_cache.py
+gains lines only. Mutants, each on its own `git archive` copy of the commit that brings its code:
+P41-MP1 3 red, P41-MP2 6, P41-MP3 4, P41-MP4 1, P41-MP5 1, P41-MP6 2, P41-MP7 5, P41-MP8 4, P41-MP9
+2, P41-MP10 3, P41-MP11 3, P41-MP12 3, P41-MP13 3, P41-MP14 2, P41-MP15 4, P41-MP16 2, P41-MP17 2,
+P41-MP18 3, P41-MP19 3, P41-MP20 3, P41-MP21 4, P41-MP22 1, P41-MP23 2. P41-MP17's catch is
+deterministic from the test commit (`d75d4e2`): two clicks before the run wakes, the second finding
+the Future done while the registry still holds it. 938 tests pass at `d75d4e2` (902 at `b9393d6`),
+with 0 warnings. No subagent, workflow or advisor call. *Next: Darie's; open are a record of
+attention for a park that closed, parking on the model's own `needs_help` with a human's guidance
+text, a board in `LIVE_BOARDS` and the first live GET (her terminal), extraction and strict mode,
+and eval tier 3.*
