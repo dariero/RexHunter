@@ -188,3 +188,23 @@ async def test_single_escaped_greenhouse_content_reads_as_before() -> None:
         " retrieval and tool use to the tests that catch a regression before users do. Research &"
         " Development at a glance: small teams, big problems."
     )
+
+
+# Two paragraphs whose text shows markup, and the text each reads as.
+MARKUP_IN_TEXT = [
+    ("<p>List&lt;String&gt; and a &lt;b&gt; tag</p>", "List<String> and a <b> tag"),
+    ("<p>write &amp;amp; for an ampersand</p>", "write &amp; for an ampersand"),
+]
+
+
+@pytest.mark.parametrize(("markup", "text"), MARKUP_IN_TEXT, ids=["generic-and-tag", "entity"])
+def test_single_escaped_markup_text_reads_as_text(markup: str, text: str) -> None:
+    # The first pass leaves the paragraph's tags, so there is no second: the text reads as it did
+    # before content was unescaped twice.
+    assert _greenhouse(_escaped(markup, 1)) == text
+
+
+@pytest.mark.parametrize(("markup", "text"), MARKUP_IN_TEXT, ids=["generic-and-tag", "entity"])
+def test_double_escaped_content_still_reads_as_text(markup: str, text: str) -> None:
+    # The first pass leaves no tag, so the second runs: escaped twice reads as escaped once.
+    assert _greenhouse(_escaped(markup, 2)) == text

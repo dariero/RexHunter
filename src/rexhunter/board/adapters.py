@@ -105,14 +105,17 @@ class _Text(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
+        self.tagged = False
 
     def handle_data(self, data: str) -> None:
         self.parts.append(data)
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.tagged = True
         self.parts.append(" ")  # a tag ends a word: "<p>a</p><p>b</p>" reads "a b"
 
     def handle_endtag(self, tag: str) -> None:
+        self.tagged = True
         self.parts.append(" ")
 
 
@@ -123,11 +126,15 @@ def _description(text: str) -> str:
     return f"{collapsed[:DESCRIPTION_CAP]} [description cut at {DESCRIPTION_CAP} characters]"
 
 
-def _plain(markup: str) -> str:
+def _read(markup: str) -> _Text:
     parser = _Text()
     parser.feed(markup)
     parser.close()
-    return "".join(parser.parts)
+    return parser
+
+
+def _plain(markup: str) -> str:
+    return "".join(_read(markup).parts)
 
 
 def _page(board: str, page: int, items: list[PostingSummary], more: bool) -> PostingPage:
@@ -169,10 +176,12 @@ def _gh_page(text: str, board: str, page: int) -> PostingPage:
 
 def _gh_posting(text: str, board: str) -> Posting:
     job = _GhJobDetail.model_validate_json(text)
-    # Unescaped until stable, at most twice, then the tags stripped: content escaped once or twice
-    # reads as text. A pass over stable text changes nothing, so two passes are that rule; a third
-    # level of escaping stays as text.
-    markup = html.unescape(html.unescape(job.content))
+    # Unescaped once, and a second time only when the first pass leaves no tag, then the tags
+    # stripped: content escaped twice, as the docs' example reads, reads as text, and content
+    # escaped once keeps the markup its text shows (`List<String>`). A third level stays as text.
+    markup = html.unescape(job.content)
+    if not _read(markup).tagged:
+        markup = html.unescape(markup)
     return Posting(
         board=board,
         posting_id=str(job.id),
