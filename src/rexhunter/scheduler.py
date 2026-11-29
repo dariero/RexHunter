@@ -36,6 +36,7 @@ import aiosqlite
 
 from rexhunter import cost, db
 from rexhunter.loop import COST_CEILING_USD, Brain, NotifyFn, run_hunt
+from rexhunter.parking import Parking
 from rexhunter.tools import ToolRegistry
 
 logger = logging.getLogger("rexhunter")
@@ -91,6 +92,8 @@ async def _bounded_hunt(
     daemon_spend_ceiling_usd: float | None = None,
     daemon_spend_since: Callable[[], datetime] | None = None,
     wrap_up: bool = False,
+    park_window_s: float | None = None,
+    parking: Parking | None = None,
     publish: db.PublishFn | None = None,
     notify: NotifyFn | None = None,
 ) -> str | None:
@@ -100,7 +103,8 @@ async def _bounded_hunt(
     clean pause, not a crash), or `None` if the hunt escaped `run_hunt`'s backstop (a bug — logged
     loudly, contained so it cannot cancel siblings; under DoD #2 it never happens).
     `daemon_spend_since` gives the window's first instant at each check (`run_scheduler`'s rolling
-    day, `P5.1`); `None` folds the whole log.
+    day, `P5.1`); `None` folds the whole log. A hunt that parks (`P4.1`) keeps its slot and its
+    connection while it waits.
     """
     async with sem:  # surplus hunts wait here for a slot (bound + connection cap)
         conn = await db.connect(db_path)  # one writer connection per run (invariant 7)
@@ -134,6 +138,8 @@ async def _bounded_hunt(
                 daemon_spend_ceiling_usd=daemon_spend_ceiling_usd,
                 daemon_spend_since=daemon_spend_since,
                 wrap_up=wrap_up,
+                park_window_s=park_window_s,
+                parking=parking,
                 publish=publish,
                 notify=notify,
             )
@@ -222,6 +228,8 @@ async def run_scheduler(
     now: Callable[[], datetime] = _wall_clock,
     wrap_up: bool = False,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    park_window_s: float | None = None,
+    parking: Parking | None = None,
 ) -> None:
     """Run forever: each territory in `schedule` (territory -> interval seconds) hunts on its own
     deadline, all bounded by `max_concurrent`. Cancellation (daemon shutdown) tears down every
@@ -241,7 +249,8 @@ async def run_scheduler(
     ticking, a clean pause, and never crashes), and an in-flight hunt stops at its next
     brain attempt, "daemon spend ceiling" ("cost ceiling" when its own ceiling is crossed too,
     checked first; W3.2-C1). Set the daemon ceiling `None` to disarm. `wrap_up` reaches every
-    hunt's `run_hunt` (`P5.1`)."""
+    hunt's `run_hunt` (`P5.1`), and so do `park_window_s` and `parking` (`P4.1`), which turn park
+    on for the daemon's hunts; `run_hunts` passes neither."""
     boot = await db.connect(db_path)
     try:
         # Each territory's newest run start, read once (`P5.1`), so a restart waits out the rest
@@ -275,6 +284,8 @@ async def run_scheduler(
                 daemon_spend_ceiling_usd=daemon_spend_ceiling_usd,
                 daemon_spend_since=daemon_spend_since,
                 wrap_up=wrap_up,
+                park_window_s=park_window_s,
+                parking=parking,
                 publish=publish,
                 notify=notify,
             )

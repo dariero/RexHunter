@@ -25,6 +25,7 @@ from rexhunter.config import env_float, env_int
 from rexhunter.events import Verdict, VerdictEvent
 from rexhunter.hub import Envelope, Hub
 from rexhunter.loop import COST_CEILING_USD
+from rexhunter.parking import PARK_WINDOW_S, Choice, Parking
 from rexhunter.scheduler import run_scheduler
 
 DB_PATH = os.environ.get("REXHUNTER_DB", "rexhunter.db")
@@ -54,7 +55,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     # per hunt (invariant 7), so the lifespan shares no connection with it and spawns it once.
     sweep = await db.connect(DB_PATH)
     try:
-        crashed = await db.mark_crashed_runs(sweep)
+        parked, crashed = await db.sweep_open_runs(sweep)
+        if parked:
+            logger.warning("boot: closed %d parked run(s) at their checkpoint", parked)
         if crashed:
             logger.warning("boot: marked %d dangling run(s) as crashed", crashed)
         # The jobs analogue: a job left 'running' from a prior process is requeued, not stranded.
@@ -70,6 +73,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     # ALONGSIDE the prototype /events poll — that endpoint stays until P3.2 retires it.
     hub = Hub()
     app.state.hub = hub
+    # The parked runs of this process (`P4.1`): the scheduler's hunts wait in it, and
+    # `POST /intervention` fills it, as `publish` and `notify` reach the hub.
+    parking = Parking()
+    app.state.parking = parking
 
     schedule, stub_brain_for, registry_for, cap, drafter = stub.daemon_config()
     # The board client (P2.4, fork client-1): built once here, and closed at shutdown after the
@@ -109,6 +116,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
                 publish=hub.publish,
                 notify=hub.notify,
                 wrap_up=client is not None,  # the live brain gets the wrap-up notice (`P5.1`)
+                # A hunt that meets schema drift parks for a click, this long at most (`P4.1`).
+                park_window_s=env_float("PARK_WINDOW_S", PARK_WINDOW_S),
+                parking=parking,
             )
         ),
         asyncio.create_task(verdicts.run_job_worker(DB_PATH, drafter=drafter)),
@@ -120,7 +130,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         yield
     finally:
         # Graceful shutdown: cancel every daemon task, then AWAIT to drain. run_hunt's shielded
-        # cleanup marks every in-flight run aborted/"daemon shutdown" before the group tears down,
+        # cleanup marks every in-flight run aborted/"daemon shutdown" before the group tears down
+        # (a parked one needs_help/"daemon shutdown while parked", `P4.1`),
         # and the worker closes its connection in its finally - no run left outcome IS NULL (which
         # the next boot would mislabel 'crashed', breaking DoD #1), no orphaned task, no leak. If
         # a run's own shutdown write fails, the cancel still propagates and that run alone is left
@@ -303,6 +314,23 @@ async def post_verdict(req: VerdictRequest, request: Request) -> dict[str, bool]
         )
         hub.notify(event.model_dump_json())
     return {"applied": applied}
+
+
+class InterventionRequest(BaseModel):
+    """The intervention POST body: the one Pydantic boundary its raw bytes cross (inv. 3)."""
+
+    run_id: str
+    choice: Choice
+
+
+@app.post("/intervention")
+async def post_intervention(req: InterventionRequest, request: Request) -> dict[str, bool]:
+    """A human's click on a parked run (`P4.1`): `resume` or `end` fills the run's in-memory
+    Future, and the run's own task records it in the log (invariant 7), so this appends nothing
+    and opens no connection. {"applied": False} when the run is not waiting in this process, or
+    its wait is over (a second click, a click after the window or after the run closed)."""
+    parking: Parking = request.app.state.parking
+    return {"applied": parking.resolve(req.run_id, req.choice)}
 
 
 @app.get("/snapshot")

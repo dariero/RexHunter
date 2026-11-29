@@ -732,6 +732,17 @@ async def _drive(
     return "aborted", "max iterations"
 
 
+async def _close_at_shutdown(conn: aiosqlite.Connection, run_id: str) -> None:
+    # A shutdown closes a parked run at its checkpoint (`P4.1`), as needs_help, telling it by its
+    # newest event as the boot sweep does (`db.is_parked`); any other run as before.
+    if await db.is_parked(conn, run_id):
+        await db.finish_run(
+            conn, run_id, outcome="needs_help", abort_reason="daemon shutdown while parked"
+        )
+    else:
+        await db.finish_run(conn, run_id, outcome="aborted", abort_reason="daemon shutdown")
+
+
 async def run_hunt(
     conn: aiosqlite.Connection,
     *,
@@ -808,9 +819,8 @@ async def run_hunt(
         # boot sweep closes the run 'crashed' (DoD #1). CancelledError always propagates - the
         # group tears down on purpose. (Tested adversarially in
         # test_cancelled_cleanup_survives_a_second_cancel and tests/test_retries_and_ceilings.py.)
-        cleanup = asyncio.ensure_future(
-            db.finish_run(conn, run_id, outcome="aborted", abort_reason="daemon shutdown")
-        )
+        # A run parked at the cancel closes at its checkpoint instead (`P4.1`).
+        cleanup = asyncio.ensure_future(_close_at_shutdown(conn, run_id))
         # A re-cancel is waited out (`db.drive_to_done`); a failed write ends the wait: it is
         # logged below, and the cancel goes on.
         with suppress(Exception):
