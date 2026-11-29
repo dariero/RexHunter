@@ -328,6 +328,20 @@ async def test_a_click_as_the_window_closes_is_kept() -> None:
         await _settle(waiting)
 
 
+async def test_a_second_click_before_the_run_wakes_applies_nothing() -> None:
+    # Two clicks before the run wakes: the first fills the Future, and the second finds it done
+    # though the registry still holds it, so only the first applies.
+    parking = Parking()
+    waiting = asyncio.create_task(parking.wait("run-1", WINDOW_S))
+    try:
+        await asyncio.sleep(0)  # the wait has begun
+        assert parking.resolve("run-1", "end")
+        assert not parking.resolve("run-1", "resume")
+        assert await asyncio.wait_for(waiting, BOUND_S) == "end"
+    finally:
+        await _settle(waiting)
+
+
 async def test_park_is_off_by_default(tmp_path: Path) -> None:
     # The wave harness and every replay set no window: gym-drift ends at its fatal tool failure,
     # with no park, as the eval expects.
