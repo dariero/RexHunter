@@ -22,3 +22,6 @@ __pycache__/
 .pytest_cache/
 # hypothesis writes its own `*` .gitignore inside; this line holds if that file is ever missing
 .hypothesis/
+
+.claude/settings.local.json
+live-boards*.json
