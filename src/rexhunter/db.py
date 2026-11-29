@@ -115,17 +115,34 @@ async def drive_to_done(task: asyncio.Future[Any]) -> None:
 
 
 async def connect(path: str | Path) -> aiosqlite.Connection:
-    conn = await aiosqlite.connect(path)
+    # The open runs as a task of its own, so a cancel (a daemon shutdown) waits it out instead of
+    # landing inside it: aiosqlite drops a connection whose open is cancelled, and its worker
+    # thread later delivers the open's result to a closed event loop ("Event loop is closed",
+    # tests/test_db_connect.py). The connection the open made is then closed.
+    opening = asyncio.ensure_future(aiosqlite.connect(path))
+    try:
+        conn = await asyncio.shield(opening)
+    except asyncio.CancelledError:
+        await drive_to_done(asyncio.ensure_future(_close_once_open(opening)))
+        raise
     try:
         await _bootstrap(conn)
     except BaseException:
         # A cancel (daemon shutdown) or an error part way through would leak the open
         # connection: its worker thread outlives the task, and aiosqlite's __del__ later stops it
-        # on whatever event loop is current, a closed one in the test suite ("Event loop is
-        # closed", tests/test_db_connect.py).
-        await conn.close()
+        # on whatever event loop is current, a closed one in the test suite. The close survives a
+        # re-cancel, which would otherwise cut it short with the worker still owing results.
+        await drive_to_done(asyncio.ensure_future(conn.close()))
         raise
     return conn
+
+
+async def _close_once_open(opening: asyncio.Future[aiosqlite.Connection]) -> None:
+    try:
+        conn = await opening
+    except Exception:
+        return  # the open failed, and aiosqlite stopped its worker
+    await conn.close()
 
 
 async def _bootstrap(conn: aiosqlite.Connection) -> None:
