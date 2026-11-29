@@ -219,6 +219,28 @@ class WrapUpNoticeEvent(_Event):
     reason: Literal["cost", "iterations"]
 
 
+class AwaitingInterventionEvent(_Event):
+    """A run parks for a human (`P4.1`): appended by the run's own task (invariant 7) after the
+    fatal ErrorEvent of a board body that failed the board boundary, and committed before the run
+    waits (invariant 1). `error` is that failure's message and `window_s` the wait in seconds, so
+    the board derives the deadline from the event's own time (invariant 5). A run whose newest
+    event is this one is parked: a shutdown and the boot sweep close it at this checkpoint."""
+
+    type: Literal["awaiting_intervention"] = "awaiting_intervention"
+    tool: str
+    error: str
+    window_s: float
+
+
+class InterventionEvent(_Event):
+    """How a parked run's wait ended (`P4.1`), appended by the run's own task (invariant 7) once
+    the wait is over: a human's `resume` or `end`, or `window_passed`. A shutdown or a crash while
+    the run is parked appends none, and the run closes at its checkpoint."""
+
+    type: Literal["intervention"] = "intervention"
+    resolution: Literal["resume", "end", "window_passed"]
+
+
 # The trajectory-event union, now multi-member and discriminated by `type`: Pydantic routes a
 # payload straight to the model whose Literal tag matches, and an unknown/absent tag raises at
 # the boundary. Adding a member is one line here; the read crossing below never changes.
@@ -231,7 +253,9 @@ type TrajectoryEvent = Annotated[
     | UsageEvent
     | ThinkingDelta
     | BrainExchangeEvent
-    | WrapUpNoticeEvent,
+    | WrapUpNoticeEvent
+    | AwaitingInterventionEvent
+    | InterventionEvent,
     Field(discriminator="type"),
 ]
 

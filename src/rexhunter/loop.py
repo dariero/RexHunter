@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field, ValidationError
 from pydantic.json_schema import SkipJsonSchema
 
 from rexhunter import cost, db, events, verdicts
+from rexhunter.parking import Parking, Resolution
 from rexhunter.tools import ToolFn, ToolRegistry
 
 logger = logging.getLogger("rexhunter")
@@ -77,6 +78,17 @@ class RetryableToolError(ToolError):
 class FatalToolError(ToolError):
     """A tool failure no retry can fix (a 404, a body that fails the tool's own boundary), with
     the response bytes it got."""
+
+
+class DriftError(FatalToolError):
+    """A board body that fails the board boundary: the board's schema has drifted (`P4.1`). Fatal
+    like any FatalToolError; with park on, the loop waits for a human before it closes the run."""
+
+    def __repr__(self) -> str:
+        # An ErrorEvent stores `repr(exc)` as its `error`, which the model reads as the tool's
+        # result. A drift keeps the text it had as a plain FatalToolError, so the recorded logs
+        # replay unchanged and the model is shown what it was shown before `P4.1`.
+        return repr(FatalToolError(*self.args))
 
 
 class BrainCallError(Exception):
@@ -319,8 +331,10 @@ async def _run_tool(
     timeout_s: float,
     retry_budget: int,
     publish: db.PublishFn | None = None,
-) -> bool:
-    """Dispatch one ToolCallDecision. ``True`` = continue the hunt; ``False`` = abort (fatal).
+) -> bool | DriftError:
+    """Dispatch one ToolCallDecision. ``True`` = continue the hunt; ``False`` = abort (fatal); the
+    DriftError itself when the last attempt met schema drift (`P4.1`), fatal too, so the caller
+    can park the run on it.
 
     resolve -> validate -> ToolCallEvent (write-ahead) -> attempt loop. A success appends a
     ToolResultEvent; each retryable failure appends ErrorEvent(retryable=True), waits a backoff
@@ -380,8 +394,12 @@ async def _run_tool(
         publish=publish,
     )
 
+    drift: DriftError | None = None
+
     async def failed(exc: Exception) -> tuple[bool, float | None]:
+        nonlocal drift
         retryable = classify(exc)
+        drift = exc if isinstance(exc, DriftError) else None
         await db.append_event(
             conn,
             run_id,
@@ -403,7 +421,8 @@ async def _run_tool(
         retry_budget, Exception, lambda: execute_once(tool.fn, kwargs, timeout_s=timeout_s), failed
     )
     if raw_response is None:
-        return False  # fatal, or retryable budget exhausted -> abort
+        # fatal, or retryable budget exhausted -> abort; a drift is returned for the park
+        return drift if drift is not None else False
     await db.append_event(
         conn,
         run_id,
@@ -586,6 +605,29 @@ def _wrap_up_reason(
     return "iterations" if last_iteration else None
 
 
+async def _park(
+    conn: aiosqlite.Connection,
+    run_id: str,
+    *,
+    tool: str,
+    error: DriftError,
+    window_s: float,
+    parking: Parking,
+    publish: db.PublishFn | None = None,
+) -> Resolution:
+    """Park the run on a drift (`P4.1`) and return how the wait ended. The park is committed, and
+    only then published, before the wait (invariant 1); the wait is in memory, `window_s` at most;
+    its end is appended after it by this task (invariant 7). A cancel during the wait appends
+    nothing and propagates: `run_hunt` closes the run at this checkpoint."""
+    park = events.AwaitingInterventionEvent(tool=tool, error=str(error), window_s=window_s)
+    await db.append_event(conn, run_id, park, publish=publish)
+    resolution = await parking.wait(run_id, window_s)
+    await db.append_event(
+        conn, run_id, events.InterventionEvent(resolution=resolution), publish=publish
+    )
+    return resolution
+
+
 async def _drive(
     conn: aiosqlite.Connection,
     run_id: str,
@@ -600,6 +642,8 @@ async def _drive(
     daemon_spend_ceiling_usd: float | None = None,
     daemon_spend_since: Callable[[], datetime] | None = None,
     wrap_up: bool = False,
+    park_window_s: float | None = None,
+    parking: Parking | None = None,
     publish: db.PublishFn | None = None,
 ) -> tuple[str, str | None]:
     """plan -> act -> observe until a terminal decision, a breaker, or a brain failure.
@@ -614,7 +658,10 @@ async def _drive(
     that the run read into the prey pen (each a PreyCapturedEvent + row, P4; `_capture_catch`)
     THEN closes via runs.outcome. A tool failure or an exhausted brain retry budget aborts.
     With `wrap_up` (`P5.1`) the loop appends the wrap-up notice before the call
-    `_wrap_up_reason` picks, so the projection puts it in that call's request.
+    `_wrap_up_reason` picks, so the projection puts it in that call's request. With a park window
+    and a registry (`P4.1`), a tool that meets schema drift parks the run instead of aborting it
+    (`_park`): a `resume` goes on to the next iteration, whose context ends with the drift's fatal
+    ErrorEvent; an `end` or the window passing closes the run as needs_help, with its reason.
     """
     for iteration in range(max_iterations):
         if wrap_up:
@@ -652,7 +699,21 @@ async def _drive(
                     retry_budget=retry_budget,
                     publish=publish,
                 )
-                if not ok:
+                if isinstance(ok, DriftError) and park_window_s is not None and parking is not None:
+                    resolution = await _park(
+                        conn,
+                        run_id,
+                        tool=decision.tool,
+                        error=ok,
+                        window_s=park_window_s,
+                        parking=parking,
+                        publish=publish,
+                    )
+                    if resolution == "end":
+                        return "needs_help", "ended at intervention"
+                    if resolution == "window_passed":
+                        return "needs_help", "intervention window passed"
+                elif ok is not True:
                     return "aborted", "tool failure"
             case HuntComplete():
                 await _capture_catch(
@@ -684,6 +745,8 @@ async def run_hunt(
     daemon_spend_ceiling_usd: float | None = None,
     daemon_spend_since: Callable[[], datetime] | None = None,
     wrap_up: bool = False,
+    park_window_s: float | None = None,
+    parking: Parking | None = None,
     publish: db.PublishFn | None = None,
     notify: NotifyFn | None = None,
 ) -> str:
@@ -701,7 +764,12 @@ async def run_hunt(
     `daemon_spend_since` is the scheduler's window, the one its launch gate folds (`P5.1`); None
     (the default) folds the whole log. `wrap_up` (`P5.1`, off by default) has the loop give the
     wrap-up notice before the run's last call, and is recorded on the run's row.
+    `park_window_s` and `parking` (`P4.1`) turn park on, together: a drift parks the run for a
+    human's click through `parking`, `park_window_s` seconds at most. Park is off by default; the
+    daemon's scheduler alone sets them.
     """
+    if (park_window_s is None) != (parking is None):
+        raise ValueError("run_hunt: park_window_s and parking are set together or not at all")
     # Record the run's own caps (4a): the per-run ceiling and max_iterations _drive enforces,
     # snapshotted write-once onto the runs row — the frontend's per-run HP/stamina denominators.
     # The daemon ceiling is the scheduler's, injected (4b), never recorded here.
@@ -726,6 +794,8 @@ async def run_hunt(
             daemon_spend_ceiling_usd=daemon_spend_ceiling_usd,
             daemon_spend_since=daemon_spend_since,
             wrap_up=wrap_up,
+            park_window_s=park_window_s,
+            parking=parking,
             publish=publish,
         )
     except asyncio.CancelledError as cancel:

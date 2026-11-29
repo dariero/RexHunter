@@ -17,7 +17,7 @@ from rexhunter.board import MAX_PAGES, Board
 from rexhunter.board.adapters import ADAPTERS, body_text
 from rexhunter.board.client import BoardClient
 from rexhunter.events import PostingRef
-from rexhunter.loop import FatalToolError
+from rexhunter.loop import DriftError, FatalToolError
 from rexhunter.tools import ToolRegistry
 
 # What a view shows for stored bytes it cannot parse. Unreachable for a result this code wrote,
@@ -55,9 +55,10 @@ def _parsed[T](body: bytes, parse: Callable[[str], T]) -> T:
     except UnicodeDecodeError as exc:
         raise FatalToolError("board body is not valid UTF-8", raw_response=body) from exc
     except ValidationError as exc:
+        # Schema drift (`P4.1`): the one board failure a run may park on.
         first = exc.errors()[0]
         where = ".".join(str(part) for part in first["loc"]) or "the body"
-        raise FatalToolError(
+        raise DriftError(
             f"board body fails the boundary: {first['type']} at {where}", raw_response=body
         ) from exc
 

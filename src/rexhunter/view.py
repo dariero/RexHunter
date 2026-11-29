@@ -209,6 +209,8 @@ def _apply(acc: Accumulator, row: LogRow) -> None:
             run.usage.append((row.created_at, event))
         case events.WrapUpNoticeEvent():
             pass  # the brain's cue (`P5.1`), sent to the model, not drawn on the board
+        case events.AwaitingInterventionEvent() | events.InterventionEvent():
+            pass  # a park and its end (`P4.1`); the board does not draw them yet
         case events.SniffEvent():
             pass  # no producer in src/ (P2.1 vestige); folds to nothing, but stays total over it
         case _:
