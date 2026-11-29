@@ -41,6 +41,9 @@ body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:9;
   border-style:dashed}
 .tile[data-tile="cracked-earth"]::after{content:" ⚠"}
 .tile[data-tile="dormant"]{border-color:#555;color:#8a8a8a;background:#101010}
+.tile[data-tile="waiting"]{border-color:#c8862a;color:#e0a040;background:#1a150b;
+  border-style:double}
+.tile[data-tile="waiting"]::after{content:" ⏸"}
 @keyframes tile-blink{50%{border-color:#8a8210}}
 
 /* bars: chunky, notched, depleting (render computes the width; CSS only paints) */
@@ -102,6 +105,9 @@ body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:9;
   font-family:inherit;font-size:.7rem;padding:.15rem .5rem;cursor:pointer}
 .actions button:hover{background:#2f5f2f}
 .actions button:active{transform:translateY(1px)}
+.park{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;color:#e0a040;font-size:.75rem}
+.park button{background:#3a2a0b;color:var(--bright);border:2px solid var(--line);
+  font-family:inherit;font-size:.7rem;padding:.15rem .5rem;cursor:pointer}
 .reason{background:#000;color:var(--bright);border:2px solid var(--line);font-family:inherit;
   font-size:.7rem;padding:.15rem .3rem;width:8rem}
 .empty{color:var(--dim);font-style:italic}
