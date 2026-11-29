@@ -1294,3 +1294,44 @@ statically. 894 tests pass at `99b798d` (879 at `5869c02`). No subagent, workflo
 *Slice `P5.1` is done. Next: Darie's; open are a board in `LIVE_BOARDS` and the first live GET (her
 terminal), the Greenhouse unescape variant (P51B-O2), park-and-persist on drift, extraction and
 strict mode, and eval tier 3.*
+
+**▶ P5.1c · The connection leak and e8-b – ✅ done on branch `p51-hygiene` (`1653add`→`e63c065`,
+2026-11-29), PR #33.** Two fixes after slice `P5.1`: the aiosqlite connection leak behind the 2
+`PytestUnhandledThreadExceptionWarning`s the planner's Linux runs showed on `d623a89` (0 on the
+Mac), and P51B-O2's e8-b, Darie's choice of 29 Nov. No API call or network request of any kind, no
+ADR edit, no request body or header changed. Forks chosen 29 Nov by rex-orchestrator under Darie's
+delegation: P51C-fw fw-1, P51C-tag-test tt-1, P51C-leak-red lr-1. **The leak** (`1653add`): a probe
+on `d623a89` showed the daemon shutdown's one cancel landing inside `aiosqlite.connect` (db.py:118)
+in the job worker in 10 of 10 runs of test_one_daemon_never_hunts_both_sets[live], and in three
+more lifespan tests and now and then in the scheduler's territory loops. aiosqlite then drops the
+connection, and its worker thread delivers the open's result to the event loop the test has closed;
+on the Mac the worker delivered first, and with the open held 100 ms pytest reported the warning,
+the thread allocated at verdicts.py:262 and db.py:118. `db.connect` now runs the open as a task of
+its own under `asyncio.shield`: a cancel waits the open out and closes what it made through
+`drive_to_done`, and the cancel then propagates; the bootstrap's close runs under `drive_to_done`
+too, so a re-cancel cannot cut it short. On `1653add` the probe saw no cancel inside the open in 10
+`[live]` runs and 3 suites, and the held open gave no warning in 3 runs. pyproject's
+`filterwarnings` turns `PytestUnhandledThreadExceptionWarning` and
+`PytestUnraisableExceptionWarning` into errors, so a leak of this class fails its test; it is the
+one pyproject.toml edit Darie approved, and `uv.lock` is unchanged. **e8-b** (`e63c065`):
+Greenhouse `content` is unescaped once, and a second time only when `_Text` saw no start or end tag
+in the first pass's result; the tags are then stripped as before. Content escaped once keeps the
+markup its text shows (`List<String> and a <b> tag`, `write &amp; for an ampersand`), as before
+P5.1b1, and content escaped twice still reads as text. Content escaped once with no tag at all,
+whose text shows markup, still loses that markup, as under E8. Every gym view is byte-identical.
+**Wire:** bodies 1 to 12 and their headers byte-identical to `d623a89`'s (the 125 requests the
+prompt-cache, eval-wave, gym-preflight and four replay test files send, compared per test); the
+four replays pass with no edit. **Tests:** tests/test_db_connect.py (4 new): a gate holds the
+connection's worker thread before each of `db.connect`'s 9 calls into sqlite3 in turn, the first
+being the open, and the test cancels there once or three times, closes the loop, then lets the
+worker go; on `d623a89` with the filter, `[one-cancel]` is red on 1
+`PytestUnhandledThreadExceptionWarning` (the open) and `[three-cancels]` on 9 (one per call), alike
+in 10 of 10 runs; two cases show the filter makes both warnings errors, red without it (`DID NOT
+RAISE`). tests/test_board_views.py (4 new): the two paragraphs escaped once, red on `1653add`
+(`'List and a tag'`, `'write & for an ampersand'`), and escaped twice, green by design. No test
+edit. Mutants, each on its own `git archive` copy of the commit that brings its code: P51C-MP1 2
+red, P51C-MP2 1, P51C-MP3 1, P51C-MP4 2, P51C-MP5 2, P51C-MP6 2, P51C-MP7 1 and P51C-MP11 6 on
+`1653add`; P51C-MP8 2, P51C-MP9 4 and P51C-MP10 2 on `e63c065`. 902 tests pass at `e63c065` (894 at
+`d623a89`), with 0 warnings. No subagent, workflow or advisor call. *Next: Darie's; open are a
+board in `LIVE_BOARDS` and the first live GET (her terminal), park-and-persist on drift, extraction
+and strict mode, and eval tier 3.*
