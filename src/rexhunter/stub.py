@@ -5,23 +5,26 @@ daemon lifespan. The provider-backed `brain()` is `P5` (paid); until then this s
 `Decision` objects directly — no model, no vendor SDK, no network, no spend. Swapping this
 for `brain()` is the whole of `P5`; nothing here imports an LLM.
 
-The one seam the lifespan reads is `daemon_config()`; the lifespan gate monkeypatches it to
-inject a deterministic blocking tool. Since `P2.4` (D9) the daemon's default schedule is the six gym
-territories, hunted by the scripted keyword baseline (`board.baseline`); `sniff`, `mock-gym` and
-`build_registry` stay for the recorded replays and the wire check. Since `P5.1` `REXHUNTER_BOARDS`
-picks the board set (`boards_mode`): the gym by default, or the live boards (`board.live`), each
-live board hunted once a day (`LIVE_INTERVAL`). Either set is hunted by the same baseline unless
-`REXHUNTER_BRAIN` arms the live brain, and a daemon hunts one set, never both.
+The lifespan reads one of two builders: `daemon_config()`, the gym's, which the lifespan gate
+monkeypatches to inject a deterministic blocking tool, or `live_config(boards)`. Since `P2.4` (D9)
+the daemon's default schedule is the six gym territories, hunted by the scripted keyword baseline
+(`board.baseline`); `sniff`, `mock-gym` and `build_registry` stay for the recorded replays and the
+wire check. Since `P5.1` `REXHUNTER_BOARDS` picks the board set (`boards_mode`): the gym by default
+(`daemon_config`), or the live boards (`live_config`), which the lifespan reads from Darie's board
+file (`board.live.load_live_boards`), each hunted once a day (`LIVE_INTERVAL`). Either set is
+hunted by the same baseline unless `REXHUNTER_BRAIN` arms the live brain, and a daemon hunts one
+set, never both.
 """
 
 import asyncio
 import os
 from collections.abc import Callable, Mapping
+from functools import partial
 from typing import Literal
 
 import aiosqlite
 
-from rexhunter.board import live
+from rexhunter.board import Board
 from rexhunter.board import tools as board_tools
 from rexhunter.board.baseline import baseline_brain_for
 from rexhunter.board.catalogue import GYM_BOARDS
@@ -39,7 +42,8 @@ MAX_CONCURRENT = 4
 type BoardsMode = Literal["gym", "live"]
 
 # The board tools over the lifespan's board client: the daemon's registry is built from the client
-# the lifespan owns, so this seam builds no client itself (`/viewstate` calls it per request).
+# the lifespan owns, so neither builder builds a client itself (`/viewstate` may call
+# `daemon_config` per request).
 type RegistryFor = Callable[[BoardClient], ToolRegistry]
 
 
@@ -97,49 +101,53 @@ def gym_registry(client: BoardClient) -> ToolRegistry:
     return board_tools.build_registry(client, GYM_BOARDS)
 
 
-def live_registry(client: BoardClient) -> ToolRegistry:
-    return board_tools.build_registry(client, live.LIVE_BOARDS)
+def live_registry(boards: Mapping[str, Board], client: BoardClient) -> ToolRegistry:
+    return board_tools.build_registry(client, boards)
 
 
-def live_schedule() -> dict[str, float]:
-    return dict.fromkeys(live.LIVE_BOARDS, LIVE_INTERVAL)
+def live_schedule(boards: Mapping[str, Board]) -> dict[str, float]:
+    return dict.fromkeys(boards, LIVE_INTERVAL)
 
 
 def boards_mode() -> BoardsMode:
     """The board set the daemon hunts, by `REXHUNTER_BOARDS`: `gym` when unset, or `live`. Any
-    other value is a hard error, and so is `live` with no board in `LIVE_BOARDS`: the daemon
-    refuses to start rather than hunt nothing or fall back to the other set."""
+    other value is a hard error: the daemon refuses to start rather than fall back to a set. In
+    live mode the lifespan then reads the board file, which refuses a start with no board."""
     mode = os.environ.get("REXHUNTER_BOARDS", "gym")
     if mode == "gym":
         return "gym"
     if mode == "live":
-        if not live.LIVE_BOARDS:
-            raise RuntimeError("REXHUNTER_BOARDS=live needs a board in board.live.LIVE_BOARDS")
         return "live"
     raise ValueError(f"unknown REXHUNTER_BOARDS={mode!r} (expected 'gym' or 'live')")
 
 
-def daemon_config() -> tuple[
-    Mapping[str, float], Callable[[str], Brain], RegistryFor, int, Drafter
-]:
-    """The single seam the lifespan reads (and the lifespan gate monkeypatches).
+type Config = tuple[Mapping[str, float], Callable[[str], Brain], RegistryFor, int, Drafter]
+
+
+def daemon_config() -> Config:
+    """The gym's config: the builder the lifespan reads in gym mode (and the lifespan gate
+    monkeypatches), and `/viewstate`'s schedule when no lifespan has stored one.
 
     Returns (schedule, brain_for, registry_for, max_concurrent, drafter): the scheduler's knobs,
-    the registry built over the lifespan's board client, and the follow-up worker's drafter. The
-    schedule, the baseline and the registry are one board set's, as `boards_mode` picks it.
+    the registry built over the lifespan's board client, and the follow-up worker's drafter.
+    `live_config` returns the same five for the live boards.
     """
-    if boards_mode() == "live":
-        return (
-            live_schedule(),
-            baseline_brain_for(live.LIVE_BOARDS),
-            live_registry,
-            MAX_CONCURRENT,
-            draft_pitch,
-        )
     return (
         DEFAULT_SCHEDULE,
         baseline_brain_for(GYM_BOARDS),
         gym_registry,
+        MAX_CONCURRENT,
+        draft_pitch,
+    )
+
+
+def live_config(boards: Mapping[str, Board]) -> Config:
+    """`daemon_config`'s live twin, over the boards the lifespan read from the board file once per
+    start; `/viewstate` never calls it."""
+    return (
+        live_schedule(boards),
+        baseline_brain_for(boards),
+        partial(live_registry, boards),
         MAX_CONCURRENT,
         draft_pitch,
     )

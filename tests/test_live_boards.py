@@ -1,12 +1,13 @@
-"""The live boards (`P5.1`): the board list and the host allowlist.
+"""The live boards (`P5.1`): the boards a board file loads as, and the host allowlist.
 
 `live_client` refuses a URL whose scheme is not https, whose host is not in `LIVE_HOSTS`, or that
 carries userinfo or a port other than 443, with a fatal tool error raised before any request, and
-like every board client it sends GET only and follows no redirect (invariant 4). Every board in
-`LIVE_BOARDS` answers over https on an allowlisted host of its own shape. Every response here is a
-literal behind an httpx2 `MockTransport`; nothing reaches a network.
+like every board client it sends GET only and follows no redirect (invariant 4). Every board a
+board file loads as answers over https on an allowlisted host of its own shape. Every response
+here is a literal behind an httpx2 `MockTransport`; nothing reaches a network.
 """
 
+import json
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -15,7 +16,7 @@ import pytest
 
 from rexhunter import db
 from rexhunter.board import Board
-from rexhunter.board.live import LIVE_BOARDS, LIVE_HOSTS, live_client
+from rexhunter.board.live import LIVE_HOSTS, live_client, load_live_boards
 from rexhunter.board.tools import build_registry
 from rexhunter.events import ErrorEvent
 from rexhunter.loop import Brain, Decision, FatalToolError, ToolCallDecision, run_hunt
@@ -155,8 +156,10 @@ def _faults(name: str, board: Board) -> list[str]:
     return [check for check, held in checks.items() if not held]
 
 
-def test_every_live_board_is_https_on_an_allowlisted_host() -> None:
-    # The check finds each fault on its own, so it holds over an empty list too.
+def test_every_live_board_is_https_on_an_allowlisted_host(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The check finds each fault on its own; every board a board file can load as has none.
     gh, lv, eu = (
         "https://boards-api.greenhouse.io",
         "https://api.lever.co",
@@ -174,5 +177,23 @@ def test_every_live_board_is_https_on_an_allowlisted_host() -> None:
     assert _faults("a", Board("a", "greenhouse", "acme", lv)) == ["shape"]
     assert _faults("a", Board("a", "lever", "acme", f"{lv}:8443")) == ["bare"]
     assert _faults("a", Board("a", "lever", "acme", f"{lv}/v0")) == ["bare"]
-    faults = {name: _faults(name, board) for name, board in LIVE_BOARDS.items()}
+    faults = {name: _faults(name, board) for name, board in _every_shape(tmp_path, monkeypatch)}
     assert {name: found for name, found in faults.items() if found} == {}
+
+
+def _every_shape(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Board]]:
+    # A board file holds no host: an entry's host follows from its `ats` and `region`, so one entry
+    # per pair the file's model accepts is every board a board file can load as.
+    entries = [
+        {"name": "gh", "ats": "greenhouse", "token": "acme"},
+        {"name": "gh-global", "ats": "greenhouse", "token": "acme", "region": "global"},
+        {"name": "lv", "ats": "lever", "token": "acme"},
+        {"name": "lv-global", "ats": "lever", "token": "acme", "region": "global"},
+        {"name": "lv-eu", "ats": "lever", "token": "acme", "region": "eu"},
+    ]
+    path = tmp_path / "boards.json"
+    path.write_text(json.dumps({"boards": entries}))
+    monkeypatch.setenv("REXHUNTER_LIVE_BOARDS", str(path))
+    boards = load_live_boards()
+    assert list(boards) == [entry["name"] for entry in entries]
+    return list(boards.items())

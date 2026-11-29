@@ -2,13 +2,16 @@
 boards, never both. Live boards are hunted once a day, and a start with an unknown value or no live
 board is refused before the log is opened.
 
-Through the real lifespan, offline: the live boards here are a test's own, patched in, and
-`brain.live_transport` is replaced by an httpx2 `MockTransport` in every test that starts the
-daemon, so the live client runs behind its allowlist over literals; nothing reaches a network.
+Through the real lifespan, offline: the live boards here are a test's own, in a board file under its
+`tmp_path`, and `brain.live_transport` is replaced by an httpx2 `MockTransport` in every test that
+starts the daemon, so the live client runs behind its allowlist over literals; nothing reaches a
+network.
 """
 
 import asyncio
+import json
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -30,10 +33,15 @@ GYM_URL = "http://gym/lever/v0/postings/wombatworks"
 
 
 @pytest.fixture
-def live_boards(monkeypatch: pytest.MonkeyPatch) -> dict[str, Board]:
-    boards = {"acme": ACME, "euco": EUCO}
-    monkeypatch.setattr(live, "LIVE_BOARDS", boards)
-    return boards
+def live_boards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Board]:
+    # The two boards as a board file of the test's own, and the boards it loads as.
+    path = tmp_path / "boards.json"
+    euco = {"name": "euco", "ats": "lever", "token": "euco", "region": "eu"}
+    path.write_text(
+        json.dumps({"boards": [{"name": "acme", "ats": "lever", "token": "acme"}, euco]})
+    )
+    monkeypatch.setenv("REXHUNTER_LIVE_BOARDS", str(path))
+    return {"acme": ACME, "euco": EUCO}
 
 
 def _network(monkeypatch: pytest.MonkeyPatch, answer: bytes | None = None) -> list[httpx2.Request]:
@@ -88,9 +96,10 @@ def test_the_live_schedule_is_daily(
 ) -> None:
     monkeypatch.setenv("REXHUNTER_BOARDS", "live")
     assert stub.LIVE_INTERVAL == 24 * 3600.0
-    schedule, _brain_for, registry_for, _cap, _drafter = stub.daemon_config()
+    schedule, _brain_for, registry_for, _cap, _drafter = stub.live_config(live.load_live_boards())
     assert schedule == dict.fromkeys(live_boards, 86400.0)
-    assert registry_for is stub.live_registry
+    assert isinstance(registry_for, partial)
+    assert (registry_for.func, registry_for.args) == (stub.live_registry, (live_boards,))
 
 
 @pytest.mark.parametrize("value", ["staging", "GYM", "live,gym", ""])
@@ -112,10 +121,11 @@ async def test_live_mode_refuses_an_empty_board_list(
 ) -> None:
     db_path = tmp_path / "rex.db"
     monkeypatch.setenv("REXHUNTER_BOARDS", "live")
-    monkeypatch.setattr(live, "LIVE_BOARDS", {})
+    (tmp_path / "boards.json").write_text('{"boards": []}')
+    monkeypatch.setenv("REXHUNTER_LIVE_BOARDS", str(tmp_path / "boards.json"))
     monkeypatch.setattr(server, "DB_PATH", str(db_path))
     _network(monkeypatch)
-    with pytest.raises(RuntimeError, match=r"REXHUNTER_BOARDS=live needs a board"):
+    with pytest.raises(RuntimeError, match=r"fails the board file's model: too_short at boards$"):
         async with server.app.router.lifespan_context(server.app):
             pass
     assert not db_path.exists()
@@ -143,10 +153,11 @@ async def test_live_mode_builds_its_registry_over_the_live_client(
 async def test_the_live_daemon_refuses_a_host_off_the_allowlist(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # A board whose host is not allowlisted is never reached: its hunt ends at the refusal.
+    # A board whose host is not allowlisted is never reached: its hunt ends at the refusal. A board
+    # file cannot name a host, so the rogue board enters past the file's model, at the loader.
     db_path = tmp_path / "rex.db"
     rogue = Board(name="rogue", ats="lever", token="rogue", base_url="https://evil.example")
-    monkeypatch.setattr(live, "LIVE_BOARDS", {"rogue": rogue})
+    monkeypatch.setattr(live, "load_live_boards", lambda: {"rogue": rogue})
     monkeypatch.setenv("REXHUNTER_BOARDS", "live")
     monkeypatch.delenv("REXHUNTER_BRAIN", raising=False)
     monkeypatch.setattr(server, "DB_PATH", str(db_path))
@@ -171,10 +182,12 @@ async def test_one_daemon_never_hunts_both_sets(
     _network(monkeypatch)
     clients: list[BoardClient] = []
 
-    def spying(registry_for: Callable[[BoardClient], ToolRegistry]) -> Any:
-        def spy(client: BoardClient) -> ToolRegistry:
-            clients.append(client)
-            return registry_for(client)
+    def spying(registry_for: Callable[..., ToolRegistry]) -> Any:
+        # The client is the last argument: the gym's builder takes it alone, the live one after
+        # the boards.
+        def spy(*args: Any) -> ToolRegistry:
+            clients.append(args[-1])
+            return registry_for(*args)
 
         return spy
 
@@ -205,7 +218,16 @@ async def test_one_daemon_never_hunts_both_sets(
     assert not set(schedule) & set(GYM_BOARDS if boards == "live" else live_boards)
 
 
-def test_no_live_board_shares_a_gym_name() -> None:
+@pytest.mark.parametrize("name", sorted(GYM_BOARDS | EVAL_BOARDS))
+def test_no_live_board_shares_a_gym_name(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # A restart derives each territory's first hunt from its runs by name, so a shared name would
-    # let one set's runs hold the other's board.
-    assert not set(live.LIVE_BOARDS) & set(GYM_BOARDS | EVAL_BOARDS)
+    # let one set's runs hold the other's board. The board file's model refuses every such name.
+    path = tmp_path / "boards.json"
+    path.write_text(json.dumps({"boards": [{"name": name, "ats": "lever", "token": "acme"}]}))
+    monkeypatch.setenv("REXHUNTER_LIVE_BOARDS", str(path))
+    with pytest.raises(
+        RuntimeError, match=r"fails the board file's model: value_error at boards\.0\.name$"
+    ):
+        live.load_live_boards()

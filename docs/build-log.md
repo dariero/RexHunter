@@ -1399,3 +1399,53 @@ with 0 warnings. No subagent, workflow or advisor call. *Next: Darie's; open are
 attention for a park that closed, parking on the model's own `needs_help` with a human's guidance
 text, a board in `LIVE_BOARDS` and the first live GET (her terminal), extraction and strict mode,
 and eval tier 3.*
+
+**▶ P5.1d · The live board list off the repo – ✅ done on branch `p51-board-file`
+(`9b3f487`→`6516384`, 2026-11-30), PR #35.** The repo is public, so a list of the employers whose
+boards a job-hunting agent watches, under Darie's name, would be public too and would stay in git
+history. Darie chose on 30 Nov to keep the list in a local file outside git, which replaces
+P51B-E1's `LIVE_BOARDS`. No API call or network request of any kind, no ADR edit, no request body
+or header changed; `pyproject.toml` and `uv.lock` unchanged. Forks chosen 30 Nov by
+rex-orchestrator under Darie's delegation: P51D-lb-shape ls-1, P51D-lb-read lr-1 in a twin form,
+the loader in board/live.py, and plain `ValueError` for the model's own checks. **The file**
+(`9b3f487`): `REXHUNTER_LIVE_BOARDS` names it (`~` expands; there is no default path), and with
+`REXHUNTER_BOARDS=live` the lifespan reads it once per start, after `boards_mode` and before the
+boot sweep opens the log. Its bytes cross one strict model, `board.live.LiveBoardsFile` (invariant
+3), for example `{"boards": [{"name": "quokka-labs", "ats": "greenhouse", "token": "quokkalabs"},
+{"name": "bilby-works", "ats": "lever", "token": "bilbyworks", "region": "eu"}]}`: each entry
+holds a name (`^[a-z0-9][a-z0-9-]{0,62}$`, unique in the file, and no gym or eval board's), an
+`ats`, a board token or Lever site (`^[A-Za-z0-9_-]{1,100}$`) and, for Lever only, an optional
+`region` (`global` by default, or `eu`), and no other key. An entry names no host: its `base_url`
+is `https://` and the host `_HOSTS` gives its `ats` and `region`, so every board a file loads as is
+bare https on an allowlisted host of its own shape, and `live_client`'s refusal stays the second
+check. A start is refused before the log is opened, with a `RuntimeError` raised `from None`, on an
+unset or empty variable, a file that cannot be read (named by its `OSError` class), and a file that
+fails the model, named by the first error's type and location only (`value_error at
+boards.0.name`); a location part that is neither an index nor a field name shows as `<key>`, so no
+refusal carries the file's text. A leading BOM fails as `json_invalid`. Gym mode never reads the
+variable. `stub.daemon_config()` stays the gym's config, unchanged in signature and value (the
+lifespan gate's seam), and `stub.live_config(boards)` builds the live set's; `boards_mode` checks
+no list. The lifespan stores its start's schedule on `app.state.schedule`, set just before its
+`try` and deleted in its `finally`; `/viewstate` reads it, never the file, and falls back to
+`daemon_config()` with no lifespan. board/live.py holds no board mapping, and no module of the
+package holds an https `Board`. **`.gitignore`** (`6516384`): `.claude/settings.local.json`, and
+`live-boards*.json`, a guard for a board file saved in the repo by mistake. eval_score.py is
+unchanged: P5.1c's residual 10c was dropped, since `db.connect` writes and eval_score opens the
+scored log read-only on purpose. **Wire:** bodies 1 to 13 and their headers byte-identical to
+`62eee76`'s after each commit (the 128 requests of the prompt-cache, eval-wave, gym-preflight and
+four replay test files, compared per test); the replays, the eval tests and the park tests pass
+with no edit. **Tests:** tests/test_live_board_file.py (43, new): on `62eee76` 41 red
+(`AttributeError` on `load_live_boards`, the old `LIVE_BOARDS` refusal, `hasattr(live,
+"LIVE_BOARDS")`), 2 green by design (gym mode never reads the file). Test edits P51D-PP1 to PP7:
+tests/test_live_boards.py's pin now covers every board a file can load as, and
+tests/test_live_daemon.py builds its boards from a file, reads `live_config`, refuses an empty list
+and every gym and eval name through the model, and puts its rogue board in at the loader, since a
+file cannot name a host. Mutants, each on its own `git archive` copy of `9b3f487`: P51D-MP1 4 red,
+P51D-MP2 2, P51D-MP3 5, P51D-MP4 1, P51D-MP5 5, P51D-MP6 6, P51D-MP7 10, P51D-MP8 2, P51D-MP9 2,
+P51D-MP10 5, P51D-MP11 4, P51D-MP12 1, P51D-MP13 1, P51D-MP14 1, P51D-MP15 41, P51D-MP16 6,
+P51D-MP17 5, P51D-MP18 35, P51D-MP19 1, P51D-MP20 1, P51D-MP21 4, P51D-MP22 2, P51D-MP23 2,
+P51D-MP24 2, P51D-MP25 5, P51D-MP26 1, P51D-MP27 1. 987 tests pass at `6516384` (938 at
+`62eee76`), with 0 warnings. No subagent, workflow or advisor call. *Next: Darie's; open are her
+board file and the first live GET (her terminal), a record of attention for a park that closed,
+parking on the model's own `needs_help` with a human's guidance text, extraction and strict mode,
+and eval tier 3.*

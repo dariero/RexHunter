@@ -1335,7 +1335,8 @@ def select_brain_for(
     """The autonomous-spender containment (P5 Unit 2c): the daemon's `brain_for`, selected by the
     `REXHUNTER_BRAIN` env var. Default `"stub"` returns a no-spend brain and no client — a default
     start constructs nothing that could hit the network; `default` (the daemon's injectable stub
-    seam, `daemon_config`'s brain) is returned when given, else the module `stub_brain_for`.
+    seam, `daemon_config`'s or `live_config`'s brain) is returned when given, else the module
+    `stub_brain_for`.
     `"live"` is the single opt-in that arms spending: it builds the STREAMING/THINKING adapter (`P5`
     Unit 3 — `stream=True` + adaptive thinking, so Rex's reasoning relays through the hub) over a
     real SDK client (`anthropic_client`, max_retries=0 + the pinned wire) and RETURNS that client so

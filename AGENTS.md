@@ -138,7 +138,7 @@ current position; this is the entry point, not a one-file answer. Slices are nam
 `P3`); say the slice-ID, or "the slice after `P2.2`". Don't start a slice until the prior
 slice's gate (ADR Definition-of-done) is green.
 
-**Current position (29 Nov 2026, after PR #34):** every slice in the ADR's table has landed, and
+**Current position (30 Nov 2026, after PR #35):** every slice in the ADR's table has landed, and
 `P4.1`, park-and-persist on drift, was the last (PR #34): ADR DoD #4's park-and-persist clause. A
 board body that fails the board boundary raises `DriftError`; with park on, the loop logs its fatal
 `ErrorEvent`, appends `AwaitingInterventionEvent` and waits in memory for a click through the
@@ -156,10 +156,14 @@ the open out and closes it, pytest fails a test on an unhandled thread exception
 exception, and Greenhouse content is unescaped a second time only when the first pass leaves no tag.
 By default the daemon hunts the six gym territories, with the scripted keyword baseline as its
 no-spend brain; `rexhunter.eval_wave` hunts them and gym-mimic once into a fresh log and scores the
-wave, and `rexhunter.eval_score` scores an existing log. `LIVE_BOARDS` is empty until Darie names a
-board, so `REXHUNTER_BOARDS=live` refuses to start and the first live GET is hers. Open: a record of
-attention for a park that closed, parking on the model's own `needs_help` with a human's guidance
-text, extraction with strict mode (`P5`), and eval tier 3.
+wave, and `rexhunter.eval_score` scores an existing log. P5.1d (PR #35) took the live board list out
+of the repo, which is public: a live daemon reads its boards from a local JSON file that
+`REXHUNTER_LIVE_BOARDS` names, once per start and through one strict model, `{"boards": [{"name":
+"quokka-labs", "ats": "greenhouse", "token": "quokkalabs"}]}` for example, where a Lever entry may
+add `"region": "eu"` and no entry names a host. Without a valid file `REXHUNTER_BOARDS=live` refuses
+to start. The file and the first live GET are Darie's. Open: a record of attention for a park that
+closed, parking on the model's own `needs_help` with a human's guidance text, extraction with strict
+mode (`P5`), and eval tier 3.
 
 **Build log:** `docs/build-log.md` has one entry per slice and upgrade wave, with the commits, the
 forks and who chose them, the tests, the mutants and the wire baselines. Read it when a task needs

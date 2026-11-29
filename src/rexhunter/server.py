@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from rexhunter import brain, db, render, scheduler, stub, verdicts, viewstate
+from rexhunter.board import live
 from rexhunter.board.catalogue import GYM_CATALOGUE
 from rexhunter.board.client import BoardClient
 from rexhunter.board.gym import build_gym
@@ -48,9 +49,11 @@ def surface_crash(task: asyncio.Task[None]) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
-    # The board set first (`P5.1`): an unknown REXHUNTER_BOARDS, or `live` with no live board,
-    # refuses the start before the log is opened.
+    # The board set first (`P5.1`): an unknown REXHUNTER_BOARDS refuses the start before the log
+    # is opened. In live mode the board file is read here, once per start (`P5.1d`), so a refusal
+    # comes before the log is opened too; gym mode never reads its variable.
     boards = stub.boards_mode()
+    live_boards = live.load_live_boards() if boards == "live" else None
     # Boot crash-sweep on its OWN short-lived connection; the scheduler opens one connection
     # per hunt (invariant 7), so the lifespan shares no connection with it and spawns it once.
     sweep = await db.connect(DB_PATH)
@@ -78,12 +81,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     parking = Parking()
     app.state.parking = parking
 
-    schedule, stub_brain_for, registry_for, cap, drafter = stub.daemon_config()
+    # The set's config: `stub.daemon_config()` for the gym (the seam the lifespan gate
+    # monkeypatches), or `stub.live_config` over the boards the file gave.
+    schedule, stub_brain_for, registry_for, cap, drafter = (
+        stub.daemon_config() if live_boards is None else stub.live_config(live_boards)
+    )
     # The board client (P2.4, fork client-1): built once here, and closed at shutdown after the
-    # hunts drain; the registry is built over it. `/viewstate` reads daemon_config's schedule only
-    # and builds none. One board set (`P5.1`): over the in-process gym, the board tools reach no
-    # host but the gym; over the network (`brain.live_transport`), the live client reaches only
-    # the allowlisted public ATS hosts, by GET.
+    # hunts drain; the registry is built over it. `/viewstate` reads this start's schedule from
+    # `app.state.schedule` and builds no client. One board set (`P5.1`): over the in-process gym,
+    # the board tools reach no host but the gym; over the network (`brain.live_transport`), the
+    # live client reaches only the allowlisted public ATS hosts, by GET.
     board_client = (
         live_client(brain.live_transport())
         if boards == "live"
@@ -92,10 +99,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     try:
         registry = registry_for(board_client)
         # Select the daemon's brain by REXHUNTER_BRAIN (the autonomous-spender containment): the
-        # stub default routes daemon_config's brain through (the injectable seam the lifespan gate
-        # patches), while `live` swaps in the STREAMING/THINKING adapter (Unit 3) with the gym
-        # prompt and seed (D9), so Rex's reasoning relays to /events. `client` is the paid client's
-        # handle (None on stub); we own its close on shutdown.
+        # stub default routes the config's brain through (`daemon_config`'s, which the lifespan
+        # gate patches, or `live_config`'s), while `live` swaps in the STREAMING/THINKING adapter
+        # (Unit 3) with the gym prompt and seed (D9), so Rex's reasoning relays to /events.
+        # `client` is the paid client's handle (None on stub); we own its close on shutdown.
         brain_for, client = brain.select_brain_for(
             registry, default=stub_brain_for, system=GYM_SYSTEM_PROMPT, seed=gym_seed
         )
@@ -126,6 +133,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     ]
     for task in tasks:
         task.add_done_callback(surface_crash)
+    # The territories this start hunts, for `/viewstate`, which never reads the board file. Set
+    # just before the `try`, so the `finally` that deletes it runs only after it was set.
+    app.state.schedule = tuple(schedule)
     try:
         yield
     finally:
@@ -146,6 +156,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         if client is not None:
             await client.close()
         await board_client.aclose()  # after the drain too: the hunts sent their GETs on it
+        del app.state.schedule  # a stopped daemon leaves no schedule for a later /viewstate
 
 
 # fastapi turns its OpenTelemetry tracing, metrics, logs and operation spans on by default, and
@@ -371,11 +382,14 @@ async def get_viewstate() -> HTMLResponse:
     """The server-rendered game board (ADR invariant 2): build_viewstate folds the log into a
     ViewState, render draws it. The browser re-fetches this on each SSE tick — a dumb painter, never
     re-running the reducer. The injected inputs (inv 5) enter HERE: the live clock, the daemon
-    ceiling (the SAME env read the lifespan enforces), and the schedule's territory list (read via
-    stub.daemon_config — the lifespan's monkeypatch seam, so a patched config flows to the board
-    too). Never inside project. The daemon's spend window enters here too: the one
-    `run_scheduler`'s gates fold (`P5.1`)."""
-    schedule, _, _, _, _ = stub.daemon_config()
+    ceiling (the SAME env read the lifespan enforces), and the schedule's territory list:
+    `app.state.schedule`, which the lifespan stored at its start from the config it built
+    (`stub.daemon_config`, patched or not, or `stub.live_config`), so the live board file is never
+    read here (`P5.1d`). With no lifespan running, `stub.daemon_config()` gives it. Never inside
+    project. The daemon's spend window enters here too: the one `run_scheduler`'s gates fold
+    (`P5.1`)."""
+    started: tuple[str, ...] | None = getattr(app.state, "schedule", None)
+    schedule = tuple(stub.daemon_config()[0]) if started is None else started
     conn = await db.connect(DB_PATH)
     try:
         state = await viewstate.build_viewstate(
@@ -383,7 +397,7 @@ async def get_viewstate() -> HTMLResponse:
             datetime.now(UTC),
             daemon_spend_ceiling_usd=_daemon_spend_ceiling_usd(),
             daemon_spend_window=scheduler.DAEMON_SPEND_WINDOW,
-            schedule=tuple(schedule),
+            schedule=schedule,
         )
     finally:
         await conn.close()
