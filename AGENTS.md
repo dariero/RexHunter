@@ -138,24 +138,28 @@ current position; this is the entry point, not a one-file answer. Slices are nam
 `P3`); say the slice-ID, or "the slice after `P2.2`". Don't start a slice until the prior
 slice's gate (ADR Definition-of-done) is green.
 
-**Current position (29 Nov 2026, after PR #33):** every slice in the ADR's table has landed, and
-`P5.1`, live boards (Darie's choice of 27 Nov), was the last (PRs #28 to #32). Before it, `P2.5`,
-eval tier 2, landed in PRs #25 to #27, and its first live wave ran on 27 Nov on `c030eec`. By
-default the daemon hunts the six gym territories, with the scripted keyword baseline as its no-spend
-brain; `rexhunter.eval_wave` hunts them and gym-mimic once into a fresh log and scores the wave, and
-`rexhunter.eval_score` scores an existing log. `P5.1`'s Part A readied the spend guards: P5.1a1 (PR
-#28) has the live brain ask for prompt caching and prices the cache tokens in every spend fold,
-P5.1a2 (PR #29) has the daemon's spend ceiling fold a rolling 24 h, and P5.1a3 (PR #30) has the loop
-give a wrap-up notice before a run's last call. Its Part B added the live Greenhouse and Lever
-boards: P5.1b1 (PR #31) the board side, `board.live`'s host allowlist and board list and the views
-on the live shapes, and P5.1b2 (PR #32) the daemon side, `REXHUNTER_BOARDS=gym|live`, a daily live
-schedule, and each territory's first hunt after a start derived from the log. `LIVE_BOARDS` is empty
-until Darie names a board, so `REXHUNTER_BOARDS=live` refuses to start and the first live GET is
-hers. P5.1c (PR #33) followed: a cancel that lands while `db.connect` opens a connection now waits
+**Current position (29 Nov 2026, after PR #34):** every slice in the ADR's table has landed, and
+`P4.1`, park-and-persist on drift, was the last (PR #34): ADR DoD #4's park-and-persist clause. A
+board body that fails the board boundary raises `DriftError`; with park on, the loop logs its fatal
+`ErrorEvent`, appends `AwaitingInterventionEvent` and waits in memory for a click through the
+lifespan's `parking.Parking`, `PARK_WINDOW_S` seconds at most (120 unset). `POST /intervention`
+resumes the same run hot or ends it, and the run's own task records `InterventionEvent`; an end, the
+window passing, a shutdown and a crash each close the run `needs_help` at that checkpoint, told
+apart by `abort_reason`. Park is on in the daemon only, so the wave harness and the replays score
+gym-drift `aborted` / "tool failure" as before. Before it, `P5.1`, live boards (Darie's choice of 27
+Nov), landed in PRs #28 to #32: the live brain asks for prompt caching and prices the cache tokens,
+the daemon's spend ceiling folds a rolling 24 h, the loop gives a wrap-up notice before a run's last
+call, and the live Greenhouse and Lever boards sit behind `board.live`'s host allowlist, picked by
+`REXHUNTER_BOARDS=gym|live` and hunted daily, each territory's first hunt after a start derived from
+the log. P5.1c (PR #33) followed: a cancel that lands while `db.connect` opens a connection waits
 the open out and closes it, pytest fails a test on an unhandled thread exception or an unraisable
-exception, and Greenhouse content is unescaped a second time only when the first pass leaves no tag
-(Darie's choice of 29 Nov). Open: park-and-persist on drift (the unmet clause of ADR DoD #4),
-extraction with strict mode (`P5`), and eval tier 3.
+exception, and Greenhouse content is unescaped a second time only when the first pass leaves no tag.
+By default the daemon hunts the six gym territories, with the scripted keyword baseline as its
+no-spend brain; `rexhunter.eval_wave` hunts them and gym-mimic once into a fresh log and scores the
+wave, and `rexhunter.eval_score` scores an existing log. `LIVE_BOARDS` is empty until Darie names a
+board, so `REXHUNTER_BOARDS=live` refuses to start and the first live GET is hers. Open: a record of
+attention for a park that closed, parking on the model's own `needs_help` with a human's guidance
+text, extraction with strict mode (`P5`), and eval tier 3.
 
 **Build log:** `docs/build-log.md` has one entry per slice and upgrade wave, with the commits, the
 forks and who chose them, the tests, the mutants and the wire baselines. Read it when a task needs

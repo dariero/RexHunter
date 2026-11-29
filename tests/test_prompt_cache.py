@@ -14,6 +14,7 @@ Offline throughout: an httpx2 MockTransport answers every call under a dummy key
 response is built here from literals, or is a recorded fixture's bytes, read only.
 """
 
+import asyncio
 import hashlib
 import json
 from collections.abc import AsyncGenerator, Awaitable, Callable
@@ -31,6 +32,7 @@ from rexhunter.board.client import BoardClient
 from rexhunter.board.gym import build_gym
 from rexhunter.board.tools import GYM_SYSTEM_PROMPT, build_registry, gym_seed
 from rexhunter.events import BrainParseError, UsageEvent
+from rexhunter.parking import Parking
 from rexhunter.tools import ToolRegistry
 
 pytestmark = pytest.mark.anyio
@@ -59,6 +61,18 @@ BODY_8 = "16d7595dabcf1c23de57f375d2122df15b29f656ea79e8d7c16893ebe521c5bf"
 BODY_9 = "d17fc81ee94efc1374c8a07ce6ffb047365fbd23cac351df0c46695ef39bbc98"
 BODY_10 = "2ae0821a905cd9dd9d8ac35446765d99bd394b4a153d97ae55dc3c55f6c42492"
 BODY_12 = "457ddb6676681959b28f0e324f4e10cddec9648cfe0070d96212676962cc8ab6"
+# Body 13 (`P4.1`): the live brain's request on gym-drift after a resume, the drift's failure the
+# last tool result, pinned with its size.
+BODY_13 = "54367d4a0c7e3fef4578cd7811bd4368cbda464dc6d4156f5b401d0e0c50c106"
+BODY_13_SIZE = 2838
+# The recorded first call of the 26 Nov 2026 gym-drift hunt: its list, whose renamed field parks.
+GYM_DRIFT_CALL = (
+    Path(__file__).parent
+    / "fixtures"
+    / "gym_sonnet_5_5_2026-11-26"
+    / "hunt_f726301f-e5ba-485a-918a-29e527009eae"
+    / "call_01.json"
+)
 
 NEEDS_HELP: dict[str, Any] = {
     "type": "tool_use",
@@ -423,3 +437,87 @@ async def test_paths_without_the_setting_send_todays_bytes(
     await drive(mock_anthropic, sent)
     assert all("cache_control" not in json.loads(request.content) for request in sent)
     assert _digests(sent) == digests
+
+
+async def _drift_hunt(
+    monkeypatch: pytest.MonkeyPatch, factory: Callable[..., anthropic.AsyncAnthropic], *, park: bool
+) -> list[httpx2.Request]:
+    # The daemon's live brain on gym-drift, as the lifespan selects it, offline; with `park`, the
+    # run parks on the drift and a click resumes it.
+    sent: list[httpx2.Request] = []
+    replies = [GYM_DRIFT_CALL.read_bytes(), _stream()]
+
+    def offline(api_key: str, *, timeout: float) -> anthropic.AsyncAnthropic:
+        return factory(api_key, transport=_serving(replies, sent), timeout=timeout)
+
+    monkeypatch.setenv("REXHUNTER_BRAIN", "live")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", DUMMY_KEY)
+    monkeypatch.setattr(brain, "anthropic_client", offline)
+    parking = Parking()
+    parked = asyncio.Event()
+
+    def publish(_event_id: int, payload: str) -> None:
+        if json.loads(payload)["type"] == "awaiting_intervention":
+            parked.set()
+
+    async with _gym() as (daemon_registry, _wave_registry):
+        brain_for, client = brain.select_brain_for(
+            daemon_registry, default=stub.stub_brain_for, system=GYM_SYSTEM_PROMPT, seed=gym_seed
+        )
+        assert client is not None
+        conn = await db.connect(":memory:")
+        try:
+            hunt = asyncio.create_task(
+                loop.run_hunt(
+                    conn,
+                    territory="gym-drift",
+                    brain=brain_for("gym-drift"),
+                    registry=daemon_registry,
+                    wrap_up=True,  # as the daemon runs the live brain
+                    park_window_s=30.0 if park else None,
+                    parking=parking if park else None,
+                    publish=publish,
+                )
+            )
+            if park:
+                await asyncio.wait_for(parked.wait(), 5)
+                ((run_id,),) = await conn.execute_fetchall("SELECT id FROM runs")
+                assert parking.resolve(str(run_id), "resume")
+            await asyncio.wait_for(hunt, 5)
+            rows = await conn.execute_fetchall("SELECT outcome, abort_reason FROM runs")
+        finally:
+            await conn.close()
+            await client.close()
+    assert [tuple(row) for row in rows] == (
+        [("needs_help", None)] if park else [("aborted", "tool failure")]
+    )
+    return sent
+
+
+async def test_the_park_events_change_no_request_body(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The park adds nothing to a request: the first is the one the run sends with park off, and the
+    # one after the resume (body 13) is the conversation as the projection gives it, the drift's
+    # failure the last tool result, with no trace of the two park events.
+    factory = brain.anthropic_client
+    (unparked,) = await _drift_hunt(monkeypatch, factory, park=False)
+    first, after = await _drift_hunt(monkeypatch, factory, park=True)
+    assert first.content == unparked.content
+    sent = json.loads(after.content)
+    assert sent["cache_control"] == {"type": "ephemeral"}
+    assert sent["messages"][:1] == json.loads(first.content)["messages"]
+    assert sent["messages"][2:] == [
+        {
+            "role": "user",
+            "content": [
+                {
+                    "type": "tool_result",
+                    "tool_use_id": "toolu_01Ut6vut3NzdJgfnfWNv44AT",
+                    "content": (
+                        "FatalToolError('board body fails the boundary: missing at jobs.0.title')"
+                    ),
+                    "is_error": True,
+                }
+            ],
+        }
+    ]
+    assert (_digests([after]), len(after.content)) == ([BODY_13], BODY_13_SIZE)

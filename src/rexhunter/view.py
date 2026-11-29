@@ -89,6 +89,25 @@ class PreyCard:
 
 
 @dataclass(frozen=True)
+class ParkView:
+    """A run's open park (`P4.1`): folded from its newest `AwaitingInterventionEvent` and cleared
+    by the `InterventionEvent` after it. ``until`` is the deadline, the park event's own time plus
+    its window, derived from the log and never from a clock (invariant 5); None when the stored
+    time and window make no instant (a hand-edited log), so the fold stays total."""
+
+    tool: str
+    error: str
+    until: str | None
+
+
+def _deadline(created_at: str, window_s: float) -> str | None:
+    try:
+        return (datetime.fromisoformat(created_at) + timedelta(seconds=window_s)).isoformat()
+    except ValueError, OverflowError:
+        return None
+
+
+@dataclass(frozen=True)
 class RunView:
     """The trajectory-derivable state of one run, plus the runs ⊕ overlay base.
     ``territory``/``outcome`` are ``runs``-table facts with no trajectory event (terminal decisions
@@ -100,7 +119,8 @@ class RunView:
     recorded write-once on its runs row at start and overlaid here (never set by the fold) —
     Step 5's HP/stamina denominators; None = a pre-4a row (no bar). ``current_tool`` is the tool
     of the last ToolCallEvent not yet closed by a result (or a matching error) — paired by
-    run-scoped position, not ``tool_use_id`` (which is "" on the stub, `loop._run_tool`)."""
+    run-scoped position, not ``tool_use_id`` (which is "" on the stub, `loop._run_tool`).
+    ``park`` is the run's open park (`P4.1`), None when it has none."""
 
     run_id: str
     current_tool: str | None
@@ -113,6 +133,7 @@ class RunView:
     outcome: str | None = None
     cost_ceiling_usd: float | None = None
     max_iterations: int | None = None
+    park: ParkView | None = None
 
 
 @dataclass(frozen=True)
@@ -123,11 +144,14 @@ class TerritoryView:
     for the injected schedule (4b) — ``latest_outcome=None`` AND ``last_started_at=None`` = never
     hunted; the assembler overlays runs-derived tiles over it (the schedule/runs-seen union).
     ``latest_outcome`` None with a real ``last_started_at`` = that latest run is still live — the
-    None/None pairing is what lets Step 5 tell a dormant tile from an open hunt."""
+    None/None pairing is what lets Step 5 tell a dormant tile from an open hunt. ``waiting``
+    (`P4.1`): that open run is parked, waiting for a human; the assembler sets it from the run's
+    folded park."""
 
     territory: str
     latest_outcome: str | None
     last_started_at: str | None
+    waiting: bool = False
 
 
 @dataclass(frozen=True)
@@ -163,6 +187,7 @@ class _RunAcc:
     usage: list[tuple[str, events.UsageEvent]] = field(
         default_factory=list[tuple[str, events.UsageEvent]]
     )
+    park: ParkView | None = None
 
 
 @dataclass
@@ -209,6 +234,14 @@ def _apply(acc: Accumulator, row: LogRow) -> None:
             run.usage.append((row.created_at, event))
         case events.WrapUpNoticeEvent():
             pass  # the brain's cue (`P5.1`), sent to the model, not drawn on the board
+        case events.AwaitingInterventionEvent():
+            run.park = ParkView(
+                tool=event.tool,
+                error=event.error,
+                until=_deadline(row.created_at, event.window_s),
+            )
+        case events.InterventionEvent():
+            run.park = None  # the wait is over, however it ended
         case events.SniffEvent():
             pass  # no producer in src/ (P2.1 vestige); folds to nothing, but stays total over it
         case _:
@@ -275,6 +308,7 @@ def finalize(
             prey_count=run.prey_count,
             error_count=run.error_count,
             turns=run.turns,
+            park=run.park,
         )
         for run_id, run in acc.runs.items()
     )

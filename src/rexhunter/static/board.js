@@ -20,6 +20,14 @@ function cue(cls){
 }
 
 board.addEventListener('click', async (ev) => {
+  // Resume or End on a parked run (`P4.1`): the run's own task records the click.
+  const pick = ev.target.closest('button[data-choice]');
+  if(pick){
+    await fetch('/intervention', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({run_id: pick.dataset.runId, choice: pick.dataset.choice})});
+    refresh();
+    return;
+  }
   const btn = ev.target.closest('button[data-verdict]');
   if(!btn) return;
   const verdict = btn.dataset.verdict;

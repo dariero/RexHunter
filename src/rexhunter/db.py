@@ -11,7 +11,7 @@ import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import aiosqlite
 
@@ -334,13 +334,44 @@ async def finish_run(
     await conn.commit()
 
 
-async def mark_crashed_runs(conn: aiosqlite.Connection) -> int:
-    """Boot-time sweep: a run still open at boot did not survive its process (ADR DoD #1).
+# A run is parked when its newest event, by `seq`, is its park (`P4.1`): a shutdown and the boot
+# sweep tell a parked run from any other open run by this one rule.
+_NEWEST_EVENT_TYPE = (
+    "(SELECT type FROM trajectory_events WHERE run_id = runs.id ORDER BY seq DESC LIMIT 1)"
+)
 
-    ended_at is backfilled from the run's last committed event - the crash time is unknown,
-    the last evidence is not.
+
+async def is_parked(conn: aiosqlite.Connection, run_id: str) -> bool:
+    rows = await conn.execute_fetchall(
+        f"SELECT 1 FROM runs WHERE id = ? AND {_NEWEST_EVENT_TYPE} = 'awaiting_intervention'",
+        (run_id,),
+    )
+    return bool(rows)
+
+
+class BootSweep(NamedTuple):
+    parked: int  # closed at their checkpoint, needs_help
+    crashed: int
+
+
+async def sweep_open_runs(conn: aiosqlite.Connection) -> BootSweep:
+    """Boot-time sweep: a run still open at boot did not survive its process. One that was parked
+    closes at its checkpoint (`P4.1`), as needs_help, "process ended while parked"; every other is
+    crashed (ADR DoD #1). Both updates commit as one transaction, the parked first.
+
+    ended_at is backfilled from the run's last committed event - the end time is unknown, the
+    last evidence is not.
     """
-    cursor = await conn.execute(
+    parked = await conn.execute(
+        f"""
+        UPDATE runs
+        SET outcome = 'needs_help',
+            abort_reason = 'process ended while parked',
+            ended_at = (SELECT MAX(created_at) FROM trajectory_events WHERE run_id = runs.id)
+        WHERE outcome IS NULL AND {_NEWEST_EVENT_TYPE} = 'awaiting_intervention'
+        """
+    )
+    crashed = await conn.execute(
         """
         UPDATE runs
         SET outcome = 'crashed',
@@ -349,4 +380,10 @@ async def mark_crashed_runs(conn: aiosqlite.Connection) -> int:
         """
     )
     await conn.commit()
-    return cursor.rowcount
+    return BootSweep(parked=parked.rowcount, crashed=crashed.rowcount)
+
+
+async def mark_crashed_runs(conn: aiosqlite.Connection) -> int:
+    """The boot sweep (ADR DoD #1), its count of crashed runs: `sweep_open_runs`, which closes a
+    parked run at its checkpoint first."""
+    return (await sweep_open_runs(conn)).crashed

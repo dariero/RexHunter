@@ -120,17 +120,21 @@ async def build_viewstate(
     # (union — a retired territory keeps its history), then the whole set sorts by name (the
     # determinism the ORDER BY alone used to provide). The bare `outcome` column pairs with the
     # row achieving MAX(started_at) — SQLite's documented bare-column-with-MAX behaviour, the
-    # same /snapshot already relies on (server.snapshot_state).
+    # same /snapshot already relies on (server.snapshot_state). The bare `id` pairs the same way:
+    # the latest run, whose folded park (`P4.1`) puts its open tile in the waiting state.
     async with conn.execute(
-        "SELECT territory, outcome, MAX(started_at) FROM runs GROUP BY territory ORDER BY territory"
+        "SELECT territory, outcome, MAX(started_at), id FROM runs"
+        " GROUP BY territory ORDER BY territory"
     ) as cursor:
         latest = await cursor.fetchall()
+    parked = {run.run_id for run in runs if run.park is not None}
     merged = {tile.territory: tile for tile in state.territories}  # the dormant base
     for r in latest:
         merged[str(r[0])] = TerritoryView(
             territory=str(r[0]),
             latest_outcome=None if r[1] is None else str(r[1]),
             last_started_at=str(r[2]),
+            waiting=r[1] is None and str(r[3]) in parked,
         )
     territories = tuple(sorted(merged.values(), key=lambda tile: tile.territory))
     state = dataclasses.replace(state, runs=tuple(runs), territories=territories)

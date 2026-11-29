@@ -15,7 +15,7 @@ the fetch/tick JS) lives in server.py and injects it.
 
 import html
 
-from rexhunter.view import Phase, PreyCard, RunView, TerritoryView, ViewState
+from rexhunter.view import ParkView, Phase, PreyCard, RunView, TerritoryView, ViewState
 
 
 def _esc(value: str) -> str:
@@ -45,17 +45,39 @@ def _bar(kind: str, remaining: float) -> str:
     return f'<div class="bar {kind}"><div class="fill" style="width:{remaining:.0%}"></div></div>'
 
 
+def _choice(run_id: str, choice: str, label: str) -> str:
+    # The choice strings are the `parking.Choice` wire values the shell POSTs to /intervention.
+    return f'<button data-run-id="{_esc(run_id)}" data-choice="{choice}">{label}</button>'
+
+
+def _park(run_id: str, park: ParkView) -> str:
+    # The deadline is the folded instant, drawn as given: any ticking countdown is board.js's.
+    until = (
+        f'<time datetime="{_esc(park.until)}">{_esc(park.until)}</time>'
+        if park.until is not None
+        else "its window ends"
+    )
+    return (
+        f'<div class="park">⏸ {_esc(park.tool)}: {_esc(park.error)} · waits until {until}'
+        f"{_choice(run_id, 'resume', 'Resume')}{_choice(run_id, 'end', 'End')}</div>"
+    )
+
+
 def _run_card(run: RunView) -> str:
     tool = _esc(run.current_tool) if run.current_tool is not None else "idle"
     rex = "hunting" if run.current_tool is not None else "idle"  # the Step-7 sprite hook
+    if run.park is not None:
+        rex = "parked"
     hp = _remaining(run.spent_usd, run.cost_ceiling_usd)
     stamina = _remaining(run.turns, run.max_iterations)
     bars = (_bar("hp", hp) if hp is not None else "") + (
         _bar("stamina", stamina) if stamina is not None else ""
     )
+    park = _park(run.run_id, run.park) if run.park is not None else ""
     return (
         f'<article class="run" data-rex="{rex}"><h3>{_esc(run.run_id)}</h3>'
         f'<div class="tool">🔧 {tool}</div>'
+        f"{park}"
         f'<div class="thinking">{_esc(run.thinking[-_THINKING_TAIL_CHARS:])}</div>'
         f"{bars}"
         f'<div class="stats">🎯 {run.prey_count} · ⚠️ {run.error_count} '
@@ -66,12 +88,15 @@ def _run_card(run: RunView) -> str:
 def _tile_state(tile: TerritoryView) -> str:
     """TerritoryView → the tile's scene state. latest_outcome None splits on the 4b None/None
     pairing: a real last_started_at means the latest run is OPEN (Rex hunts there NOW —
-    "hunting"); None means never hunted — "dormant" (the 2b deferral, closed). "completed" is a
-    fresh kill. Everything else — crashed / needs_help / aborted, and any unknown future
-    outcome — is cracked earth: the attention-demanding tile (a PROXY from runs.outcome until
-    park-and-persist lands awaiting_intervention, per the ADR), doubling as the fail-visible
-    fallback that keeps this total (an unrecognized closure demands attention, never hides)."""
+    "hunting", or "waiting" while that run is parked for a human, `P4.1`); None means never
+    hunted, "dormant" (the 2b deferral, closed). "completed" is a fresh kill. Everything else,
+    crashed / needs_help / aborted and any unknown future outcome, is cracked earth: the
+    attention-demanding tile (a parked run that closes without a resume lands here too, as
+    needs_help), doubling as the fail-visible fallback that keeps this total (an unrecognised
+    closure demands attention, never hides)."""
     if tile.latest_outcome is None:
+        if tile.waiting:
+            return "waiting"
         return "hunting" if tile.last_started_at is not None else "dormant"
     if tile.latest_outcome == "completed":
         return "fresh-kill"
