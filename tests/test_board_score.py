@@ -147,6 +147,42 @@ async def test_the_baseline_floor_on_gym_mimic(tmp_path: Path) -> None:
     assert (tally.capture_errors, tally.calls, tally.cost_usd, score.off_board) == (0, 0, 0.0, 0)
 
 
+async def test_the_baseline_floor_on_gym_adjacent(tmp_path: Path) -> None:
+    from rexhunter.board.score import planted_marks, score_log
+
+    conn = await db.connect(tmp_path / "rex.db")
+    try:
+        async with BoardClient(_gym()) as client:
+            await run_hunt(
+                conn,
+                territory="gym-adjacent",
+                brain=baseline_brain_for(BOARDS)("gym-adjacent"),
+                registry=build_registry(client, BOARDS),
+            )
+        (score,) = await score_log(conn, planted_marks(BOARDS, GYM_CATALOGUE | EVAL_CATALOGUE))
+        penned = await conn.execute_fetchall("SELECT posting_id FROM prey ORDER BY posting_id")
+    finally:
+        await conn.close()
+
+    # Every decoy's title names AI, so the baseline reads and catches all four, with the two prey
+    # whose titles name AI or machine learning. It misses the two prey whose titles name neither.
+    assert [str(p) for (p,) in penned] == [
+        f"00005e22-0000-4000-8000-{n:012x}" for n in (1, 2, 5, 6, 7, 8)
+    ]
+    tally = score.tally
+    assert (score.territory, score.outcome, score.outcome_met) == (
+        "gym-adjacent",
+        "completed",
+        True,
+    )
+    assert (tally.prey_read, tally.decoys_read) == (2, 4)
+    assert (tally.prey_caught, tally.decoys_caught) == (2, 4)
+    assert (tally.prey_on_board, tally.prey_on_board - tally.prey_caught) == (4, 2)
+    assert tally.precision == pytest.approx(2 / 6)
+    assert tally.recall == 0.5
+    assert (tally.capture_errors, tally.calls, tally.cost_usd, score.off_board) == (0, 0, 0.0, 0)
+
+
 @pytest.mark.parametrize("territory", list(RECORDED))
 async def test_each_recorded_run_scores_as_pinned(
     territory: str, tmp_path: Path, mock_anthropic: MockAnthropic

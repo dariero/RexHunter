@@ -250,8 +250,8 @@ def _digests(sent: list[httpx2.Request]) -> list[str]:
 
 @asynccontextmanager
 async def _gym() -> AsyncGenerator[tuple[ToolRegistry, ToolRegistry]]:
-    # The daemon's registry (the six gym boards) and the wave's (those and gym-mimic), over one
-    # in-process gym: nothing reaches a host but the gym.
+    # The daemon's registry (the six gym boards) and the wave's (those and the eval boards), over
+    # one in-process gym: nothing reaches a host but the gym.
     gym = httpx2.ASGITransport(app=build_gym(GYM_CATALOGUE | EVAL_CATALOGUE))
     async with BoardClient(gym) as board:
         yield stub.gym_registry(board), build_registry(board, GYM_BOARDS | EVAL_BOARDS)

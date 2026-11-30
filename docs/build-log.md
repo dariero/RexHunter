@@ -1449,3 +1449,52 @@ P51D-MP24 2, P51D-MP25 5, P51D-MP26 1, P51D-MP27 1. 987 tests pass at `6516384` 
 board file and the first live GET (her terminal), a record of attention for a park that closed,
 parking on the model's own `needs_help` with a human's guidance text, extraction and strict mode,
 and eval tier 3.*
+
+**▶ P5.2a · gym-adjacent, the eval board for the catch target – ✅ done on branch `p52-adjacent`
+(`57d95bc`, 2026-11-30), PR #36.** The first part of slice `P5.2 · Catch target` (Darie's picks of
+30 Nov, 11:19 AEDT: P52-T T-a, P52-L L-a, P52-E E-a, P52-M M-a, P52-P P-a, P52-S S-a). No API call
+or network request of any kind and no ADR edit; `GYM_SYSTEM_PROMPT`, `gym_seed`, the tools, every
+older board and every spend constant are unchanged, and so are `pyproject.toml` and `uv.lock`. Forks
+chosen 30 Nov by rex-orchestrator under Darie's delegation: P52A-ats as-1 (Lever, the shape of the
+board the live model misjudged), P52A-rows rw-1. **Why:** on 30 Nov the live model caught three
+AI-titled roles on a real board whose work is not engineering. gym-mimic cannot show that miss,
+since each of its decoys says in its own text ("The role sits outside engineering") and in its team
+(Sales, People, Marketing, Training) that it sits outside engineering. **The rule** (T-a), for every
+mark on the board: prey is a role whose day-to-day work is building, evaluating or operating
+machine-learning or LLM systems; a role that names AI but whose work is product management, design,
+sales, customer success, recruiting or marketing is not prey. **The board** (`57d95bc`):
+`gym-adjacent` in `EVAL_BOARDS` and `EVAL_CATALOGUE`, a clean Lever board (Potoroo Systems, site
+`potoroosystems`, ids from `00005e22-0000-4000-8000-000000000001`), served beside the six and
+gym-mimic, kept out of `DEFAULT_SCHEDULE` and out of the daemon's gym. Two postings per cell: prey
+that name AI or machine learning in the title (AI Engineer, Document Agents; Machine Learning
+Engineer, Evaluation), prey that name neither (Search Relevance Engineer; Inference Reliability
+Engineer), decoys in product or design (AI Product Manager; AI Experience Designer) and decoys in
+pre-sales or customer success (AI Solutions Consultant; AI Customer Success Manager). Each decoy
+sits in a team a prey works in (Applied AI or AI Platform). Each posting's middle paragraph is its
+own, 547 to 602 characters, between the shared first and closing lines: a decoy's speaks of models,
+LLMs, prompts, retrieval, agents or evaluation, at least three of those, names no engineers, and
+gives the person no system to build, evaluate or operate. `catalogue._TextRow` carries that
+paragraph beside `_Row`; a plain row keeps the shared text, so every older board serves the bytes it
+served before. rex-orchestrator read the eight paragraphs blind and marked all eight as the key
+does. `eval_wave` hunts gym-adjacent last, after gym-mimic, under the unchanged ceilings;
+`eval_score` scores it from the catalogue's marks, and it is expected to complete; the P5.1d board
+file refuses its name. The keyword baseline catches 2 of its 4 prey and all 4 decoys (precision
+0.33, recall 0.50), as on gym-mimic. **Wire:** bodies 1 to 13 and their headers byte-identical to
+`e1e9f98`'s (the 818 requests of the full suite, compared per test). Body 14, the live wave's first
+request on gym-adjacent, is `5f2d1a2b…7fd2` 2474 B, body 11 with gym-adjacent's seed and body 11's
+headers but `content-length`, pinned with its size in tests/test_eval_wave.py; gym-adjacent's count
+body, `4141e8cf…c219` 2442 B, stays unnumbered, as gym-mimic's is. **Tests:**
+tests/test_gym_adjacent.py (5, new), one in tests/test_board_score.py and one in
+tests/test_eval_wave.py. On `e1e9f98` 6 are red (`KeyError` on the new names) and 1 is green by
+design: it pins every older board's served bytes by digest. Test edits: P52A-PP1 to PP13
+(tests/test_gym_mimic.py:1-2, :41-45, :46 and :85-97; tests/test_eval_wave.py:1-2, :27-35, after
+:41, :190-201, :204 and :293; tests/test_board_views.py after :53 and :166-167;
+tests/test_prompt_cache.py:253-254), each keeping its old facts: the 56 older Lever views keep their
+digest, and gym-adjacent's 8 are pinned apart. Mutants, each on its own `git archive` copy of
+`57d95bc`: P52A-MP1 5 red, P52A-MP2 3, P52A-MP3 3, P52A-MP4 3, P52A-MP5 6, P52A-MP6 7, P52A-MP7 4,
+P52A-MP8 9, P52A-MP9 3, P52A-MP10 7, P52A-MP11 2, P52A-MP12 3, P52A-MP13 2, P52A-MP14 2, P52A-MP15
+5, P52A-MP16 3, P52A-MP17 2, P52A-MP17b 2 (P52A-MP17 with the test's table matched, so only the
+title check stands) and P52A-MP18 2. 995 tests pass at `57d95bc` (987 at `e1e9f98`), with 0
+warnings. No subagent, workflow or advisor call. *Next: Darie's paid wave, which should show the
+miss on gym-adjacent (the red); then part B, one sentence of `GYM_SYSTEM_PROMPT` and the ADR text,
+to turn it green.*
