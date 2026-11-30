@@ -138,16 +138,21 @@ current position; this is the entry point, not a one-file answer. Slices are nam
 `P3`); say the slice-ID, or "the slice after `P2.2`". Don't start a slice until the prior
 slice's gate (ADR Definition-of-done) is green.
 
-**Current position (30 Nov 2026, after PR #36):** slice `P5.2 · Catch target` (Darie's picks of 30
-Nov) is under way; its ADR text comes with part B. P5.2a (PR #36) added gym-adjacent, an eval board
-on the Lever shape whose decoys are AI-titled product, design, pre-sales and customer-success roles
-in the teams its prey work in, each described in model and LLM words of its own. It targets the
-miss the live model made on a real board on 30 Nov; gym-mimic cannot show that miss, since each of
-its decoys says it sits outside engineering. Prey is a role whose day-to-day work is building,
-evaluating or operating machine-learning or LLM systems. The wave hunts gym-adjacent after
-gym-mimic, and the keyword baseline catches 2 prey and 4 decoys there. The hunt prompt is
-unchanged: next is Darie's paid wave, which should show the miss (the red), then part B's one
-sentence of `GYM_SYSTEM_PROMPT`. Every slice in the ADR's table has landed, and `P4.1`,
+**Current position (30 Nov 2026, after PR #37):** slice `P5.2 · Catch target` (Darie's picks of 30
+Nov) is under way; its ADR text comes with part B. Prey is a role whose day-to-day work is building,
+evaluating or operating machine-learning or LLM systems. P5.2a (PR #36) added gym-adjacent, an eval
+board on the Lever shape whose decoys are AI-titled product, design, pre-sales and customer-success
+roles in the teams its prey work in, each described in model and LLM words of its own. Darie's paid
+wave of 30 Nov passed it clean: its titles told the roles apart, so the live model caught its four
+prey and read no decoy. On a live Lever board the same day, where no title said AI engineering, the
+model read three AI-titled roles that are not engineering, judged them borderline and caught all
+three. P5.2a2 (PR #37) added gym-ledger, an eval board in that shape: no title says AI engineering,
+two prey show their AI work only in the description, and four AI-titled product, design and
+marketing roles sit among six ordinary roles. The wave hunts gym-ledger last, after gym-adjacent,
+under the unchanged ceilings, and the keyword baseline catches no prey and 4 decoys there. The hunt
+prompt is unchanged: next is Darie's paid wave, which should show the inclusive catch on gym-ledger
+(the red), then part B's one sentence of `GYM_SYSTEM_PROMPT`. Every slice in the ADR's table has
+landed, and `P4.1`,
 park-and-persist on drift, was the last of them (PR #34): ADR DoD #4's park-and-persist clause. A
 board body that fails the board boundary raises `DriftError`; with park on, the loop logs its fatal
 `ErrorEvent`, appends `AwaitingInterventionEvent` and waits in memory for a click through the
@@ -164,8 +169,8 @@ the log. P5.1c (PR #33) followed: a cancel that lands while `db.connect` opens a
 the open out and closes it, pytest fails a test on an unhandled thread exception or an unraisable
 exception, and Greenhouse content is unescaped a second time only when the first pass leaves no tag.
 By default the daemon hunts the six gym territories, with the scripted keyword baseline as its
-no-spend brain; `rexhunter.eval_wave` hunts them and the two eval boards, gym-mimic and
-gym-adjacent, once into a fresh log and scores the wave, and `rexhunter.eval_score` scores an
+no-spend brain; `rexhunter.eval_wave` hunts them and the three eval boards, gym-mimic, gym-adjacent
+and gym-ledger, once into a fresh log and scores the wave, and `rexhunter.eval_score` scores an
 existing log. P5.1d (PR #35) took the live board list out of the repo, which is public: a live
 daemon reads its boards from a local JSON file that
 `REXHUNTER_LIVE_BOARDS` names, once per start and through one strict model, `{"boards": [{"name":
