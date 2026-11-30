@@ -138,22 +138,18 @@ current position; this is the entry point, not a one-file answer. Slices are nam
 `P3`); say the slice-ID, or "the slice after `P2.2`". Don't start a slice until the prior
 slice's gate (ADR Definition-of-done) is green.
 
-**Current position (30 Nov 2026, after PR #37):** slice `P5.2 · Catch target` (Darie's picks of 30
-Nov) is under way; its ADR text comes with part B. Prey is a role whose day-to-day work is building,
-evaluating or operating machine-learning or LLM systems. P5.2a (PR #36) added gym-adjacent, an eval
-board on the Lever shape whose decoys are AI-titled product, design, pre-sales and customer-success
-roles in the teams its prey work in, each described in model and LLM words of its own. Darie's paid
-wave of 30 Nov passed it clean: its titles told the roles apart, so the live model caught its four
-prey and read no decoy. On a live Lever board the same day, where no title said AI engineering, the
-model read three AI-titled roles that are not engineering, judged them borderline and caught all
-three. P5.2a2 (PR #37) added gym-ledger, an eval board in that shape: no title says AI engineering,
-two prey show their AI work only in the description, and four AI-titled product, design and
-marketing roles sit among six ordinary roles. The wave hunts gym-ledger last, after gym-adjacent,
-under the unchanged ceilings, and the keyword baseline catches no prey and 4 decoys there. The hunt
-prompt is unchanged: next is Darie's paid wave, which should show the inclusive catch on gym-ledger
-(the red), then part B's one sentence of `GYM_SYSTEM_PROMPT`. Every slice in the ADR's table has
-landed, and `P4.1`,
-park-and-persist on drift, was the last of them (PR #34): ADR DoD #4's park-and-persist clause. A
+**Current position (1 Dec 2026, after PR #38):** slice `P5.2 · Catch target` (Darie's picks of 30
+Nov) has landed, with its ADR row, paragraph, DoD #5 clause and accepted limit. Prey is a role whose
+day-to-day work is building, evaluating or operating machine-learning or LLM systems. P5.2a (PR #36)
+and P5.2a2 (PR #37) added two eval boards on the Lever shape, gym-adjacent and gym-ledger, whose
+decoys are AI-titled roles that are not engineering. Under the first gym prompt, Darie's paid waves
+of 30 Nov and 1 Dec passed both clean, while two live rounds on the live boards caught roles that
+are not prey: "I'd rather be inclusive here and let a human make the final call". P5.2b (PR #38)
+replaced that prompt's "the postings worth a human's verdict" with the prey definition and an empty
+catch, and re-pinned every request body that carries the prompt; the sniff prompt, `hunt_complete`'s
+descriptions and the wrap-up notice keep their old words. Next is Darie's paid green wave on the
+gym, then a live round. Every slice in the ADR's table has landed. Before `P5.2`, `P4.1`,
+park-and-persist on drift, landed (PR #34): ADR DoD #4's park-and-persist clause. A
 board body that fails the board boundary raises `DriftError`; with park on, the loop logs its fatal
 `ErrorEvent`, appends `AwaitingInterventionEvent` and waits in memory for a click through the
 lifespan's `parking.Parking`, `PARK_WINDOW_S` seconds at most (120 unset). `POST /intervention`

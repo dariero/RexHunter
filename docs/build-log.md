@@ -1555,3 +1555,50 @@ property check stands (no two prey side by side, no prey in the first three plac
 counted). 1003 tests pass at `4b895d3` (995 at `fc95ec9`), with 0 warnings. No subagent, workflow
 or advisor call. *Next: Darie's paid wave, which should show the inclusive catch on gym-ledger (the
 red); then part B, one sentence of `GYM_SYSTEM_PROMPT` and the ADR text, to turn it green.*
+
+**▶ P5.2b · the catch target in the gym prompt – ✅ done on branch `p52-prompt` (`1118fe3`,
+2026-12-01), PR #38.** The last part of slice `P5.2 · Catch target`, which completes it: Darie's
+picks of 30 Nov, 11:19 AEDT (P52-P P-a: the change lives in `GYM_SYSTEM_PROMPT` only), 30 Nov, 19:54
+AEDT (P52-R R-a, with its fallback R-b, which applied once gym-ledger also passed clean), and 1 Dec,
+08:00 and 08:02 AEDT (the catch sentences and the four ADR insertions, word for word). No API call
+or network request of any kind; `gym_seed`, `HUNT_SYSTEM_PROMPT`, `_seed_directive`, the tools and
+their descriptions, `WRAP_UP_TEXT`, every board and every spend constant are unchanged, and so are
+`pyproject.toml` and `uv.lock`. rex-orchestrator settled the pinned edits, the DEFAULTs and P52B-F4
+(a) on 1 Dec under Darie's delegation. **Why:** under the first gym prompt, Darie's paid waves of 30
+Nov and 1 Dec 2026 passed both eval boards built to show the failure, gym-adjacent and gym-ledger,
+clean. In two live rounds on the live boards on the same days, the planner read none of the model's
+9 catches as clearly prey under T-a, and one as borderline, and the model's thinking said why: "I'd
+rather be inclusive here and let a human make the final call". **The prompt** (`1118fe3`): the catch
+sentence of `GYM_SYSTEM_PROMPT`, "When you have read the postings worth a human's verdict, call
+hunt_complete …", becomes a definition of prey and a new catch sentence. Prey is a role whose
+day-to-day work is building, evaluating or operating machine-learning or LLM systems; a role is not
+prey when its work is product management, design, sales, customer success, recruiting or marketing,
+when it only uses AI tools, or when it is general software or infrastructure work, even if its title
+names AI or it seems borderline; Rex decides from the work the description gives, not from the
+title, catches the postings that are prey, and an empty catch is right when the board holds no prey.
+The text before and after the old sentence is the same byte for byte, and the constant grows from
+552 to 1019 characters. Nothing else in a request changes. **Wire:** bodies 1 to 5 and their headers
+byte-identical to `ca69d66`'s. Bodies 6 to 15, every pinned body that carries the gym prompt, are
+re-pinned in the same commit: each is its old body with the new prompt in `system`, 467 B larger,
+and putting the old prompt back gives the old bytes and digest; every header but `content-length` is
+unchanged. Body 6 `db20762c…f83d` 2876 B, 7 `5e3cf659…55c4` 2908, 8 `76e13885…df19` 2876, 9
+`7ddf7980…c41a` 2898, 10 `a171dcda…2ada` 2945, 11 `bbc0d3f4…0197` 2935, 12 `c466d363…f2ad` 2913, 13
+`a14a799c…eda1` 3305, 14 `ccd393f2…1ceb` 2941 and 15 `5946fe92…5867` 2937 (the 860 requests of the
+full suite, compared per test). The five recorded-run replays pass with no edit. **Tests:**
+`test_the_gym_prompt_defines_prey` (tests/test_gym_prompt.py, new) pins the constant to Darie's text
+and checks that "worth a human's verdict" is not in it; on `ca69d66` it is red. Test edits: P52B-PP1
+to PP16, the pinned digests of bodies 6 to 15 and the sizes of bodies 13, 14 and 15
+(tests/test_prompt_cache.py:58-63 and :66-67; tests/test_eval_wave.py:41-43, :45-46 and :48-49;
+tests/test_gym_preflight.py:28), with no assert line changed. Mutants, each on its own `git archive`
+copy of `1118fe3`: P52B-MP1 13 red, P52B-MP2 13, P52B-MP2b 13 (P52B-MP2 with the test's text
+matched, so only the "not in" check stands), P52B-MP3 13, P52B-MP4a to MP4d 1 each (one pin left at
+its old value: body 7, body 15, body 8 in the preflight test, body 13's size), P52B-MP5 6, P52B-MP6
+19, P52B-MP6b 19, P52B-MP8 13, P52B-MP9 13, P52B-MP10 13, P52B-MP11 7, P52B-MP12 13, P52B-MP13 13,
+P52B-MP14 3, P52B-MP15 1 and P52B-MP16 1; P52B-MP7, a changed `WRAP_UP_TEXT`, survives. **ADR**
+(`c68b04e`): the `P5.2` row of the build sequence, its paragraph, DoD #5's catch-target clause, and
+an accepted limit: the fix is shown on live rounds that carry no marks. **Still open:** the sniff
+prompt (`HUNT_SYSTEM_PROMPT`), the description of `hunt_complete`'s catch and the wrap-up notice
+(`WRAP_UP_TEXT`) still say "worth a human's verdict", and `hunt_complete`'s own description says
+"worth a verdict". No test pins the wrap-up notice's text, so a change to it would pass the suite
+(P52B-MP7 survives). 1004 tests pass at `1118fe3` (1003 at `ca69d66`), with 0 warnings. No subagent,
+workflow or advisor call. *Next: Darie's paid green wave on the gym, then a live round.*
