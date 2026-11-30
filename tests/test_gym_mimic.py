@@ -1,5 +1,6 @@
-"""gym-mimic (`P2.5`): the eval's own board, a clean Greenhouse board in a catalogue of its own,
-served beside the six and outside the default schedule, whose decoys look like prey by title.
+"""gym-mimic (`P2.5`): the eval's own board, a clean Greenhouse board in the eval catalogue (with
+gym-adjacent since `P5.2`), served beside the six and outside the default schedule, whose decoys
+look like prey by title.
 
 The names are looked up inside each test, so on a tree without the eval catalogue each test fails
 on its own line. Every request goes to the in-process gym; nothing reaches a network.
@@ -41,9 +42,12 @@ def test_gym_mimic_holds_four_prey_and_four_decoys() -> None:
     assert EVAL_BOARDS == {
         "gym-mimic": Board(
             name="gym-mimic", ats="greenhouse", token="numbatlabs", base_url="http://gym/greenhouse"
-        )
+        ),
+        "gym-adjacent": Board(
+            name="gym-adjacent", ats="lever", token="potoroosystems", base_url="http://gym/lever"
+        ),
     }
-    assert list(EVAL_CATALOGUE) == ["numbatlabs"]
+    assert list(EVAL_CATALOGUE) == ["numbatlabs", "potoroosystems"]
     board = EVAL_CATALOGUE["numbatlabs"]
     assert (board.ats, board.plan) == ("greenhouse", HazardPlan())
     assert [(p.title, p.location, p.team, p.planted) for p in board.postings] == ROWS
@@ -83,18 +87,28 @@ async def test_the_eval_catalogue_never_serves_its_mark() -> None:
     transport = httpx2.ASGITransport(app=build_gym(GYM_CATALOGUE | EVAL_CATALOGUE))
     async with httpx2.AsyncClient(transport=transport, base_url="http://gym") as gym:
         for token, board in EVAL_CATALOGUE.items():
-            assert board.ats == "greenhouse"
-            for params in ({}, {"content": "true"}):
-                listed = await gym.get(f"/greenhouse/v1/boards/{token}/jobs", params=params)
+            # Each list as the gym serves it and as the board tools ask for it, then each posting.
+            if board.ats == "greenhouse":
+                lists = [
+                    (f"/greenhouse/v1/boards/{token}/jobs", p) for p in ({}, {"content": "true"})
+                ]
+                posting_path = f"/greenhouse/v1/boards/{token}/jobs/{{}}"
+            else:
+                asked = {"mode": "json", "skip": "0", "limit": "20"}
+                lists = [(f"/lever/v0/postings/{token}", p) for p in ({}, asked)]
+                posting_path = f"/lever/v0/postings/{token}/{{}}"
+            for path, params in lists:
+                listed = await gym.get(path, params=params)
                 assert listed.status_code == 200
                 bodies.append(listed.content)
             for posting in board.postings:
-                job = await gym.get(f"/greenhouse/v1/boards/{token}/jobs/{posting.posting_id}")
-                assert job.status_code == 200
-                bodies.append(job.content)
+                answer = await gym.get(posting_path.format(posting.posting_id))
+                assert answer.status_code == 200
+                bodies.append(answer.content)
 
+    assert [b.ats for b in EVAL_CATALOGUE.values()] == ["greenhouse", "lever"]
     assert {p.planted for b in EVAL_CATALOGUE.values() for p in b.postings} == {"prey", "decoy"}
-    assert len(bodies) == 2 + 8
+    assert len(bodies) == (2 + 8) + (2 + 8)  # gym-mimic's, then gym-adjacent's
     for body in bodies:
         assert b"planted" not in body
         assert b'"prey"' not in body

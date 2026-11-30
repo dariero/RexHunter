@@ -51,6 +51,8 @@ GYM_VIEWS_SHA256: dict[Ats, str] = {
     "greenhouse": "6a02667b5410d08742317aee45119e384d3a634d7762f60330ccc9c6ca61e83d",
     "lever": "4f7df31f44841d2edae93f6fc10bfbdaa81347607c95e7c11aebe09ca6f6e3cd",
 }
+# gym-adjacent's views (`P5.2`), a Lever board's that come after every older board's.
+ADJACENT_VIEWS_SHA256 = "29de850d63f2a1bce37c5fa7a699e5accbd2d104dac0b42aab528bc132d95daf"
 
 
 def _lever(**fields: Any) -> str:
@@ -163,8 +165,10 @@ def test_a_retyped_list_or_closing_fails_the_boundary(fields: dict[str, Any]) ->
 
 async def test_a_gym_lever_posting_reads_as_before() -> None:
     views = await _gym_views("lever")
-    assert len(views) == 8 + 8 + 40  # gym-lever, gym-storm and gym-pages
-    assert _digest(views) == GYM_VIEWS_SHA256["lever"]
+    older = 8 + 8 + 40  # gym-lever, gym-storm and gym-pages, in board order
+    assert len(views) == older + 8  # and gym-adjacent's
+    assert _digest(views[:older]) == GYM_VIEWS_SHA256["lever"]
+    assert _digest(views[older:]) == ADJACENT_VIEWS_SHA256
 
 
 def test_double_escaped_greenhouse_content_reads_as_text() -> None:

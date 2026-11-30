@@ -1,5 +1,5 @@
-"""P2.5: the one-wave eval harness: each gym territory and gym-mimic hunted once into a fresh log,
-then scored (eval tier 2). SPENDS on the live path.
+"""P2.5: the one-wave eval harness: each gym territory and the eval boards, gym-mimic and
+gym-adjacent, hunted once into a fresh log, then scored (eval tier 2). SPENDS on the live path.
 
 NOT a test: pytest must never spend. Three modes:
 
@@ -16,7 +16,7 @@ free pre-flight: `count_tokens` on each territory's exact first body, printed, a
 wave is the daemon's live brain (`brain.select_brain_for` with the gym prompt and seed), opted into
 twice (`brain.paid_entry`). A hunting mode runs one hunt per territory through
 `scheduler.run_hunts`, never the daemon's scheduler, under `RUN_CEILING_USD` a run and
-`WAVE_CEILING_USD` the wave, on the in-process gym over the six boards and gym-mimic, and then
+`WAVE_CEILING_USD` the wave, on the in-process gym over the six boards and the eval boards, and then
 prints the score table (`eval_score`) and the wave's spend.
 """
 
@@ -45,7 +45,8 @@ WAVE_CEILING_USD = 0.75
 MAX_ITERATIONS = 50
 BOARDS = GYM_BOARDS | EVAL_BOARDS
 CATALOGUE = GYM_CATALOGUE | EVAL_CATALOGUE
-TERRITORIES: tuple[str, ...] = tuple(BOARDS)  # the six gym territories, then gym-mimic
+# The six gym territories, then gym-mimic and gym-adjacent.
+TERRITORIES: tuple[str, ...] = tuple(BOARDS)
 
 
 def refuse_an_existing_log(path: Path) -> None:
@@ -125,7 +126,7 @@ def _db_path(argv: Sequence[str]) -> Path:
     # argparse took for `--count-only` would run the paid wave.
     parser = argparse.ArgumentParser(
         prog="python -m rexhunter.eval_wave",
-        description="Hunt each gym territory and gym-mimic once into a fresh log, then score it.",
+        description="Hunt each gym territory and eval board once into a fresh log, then score it.",
         allow_abbrev=False,
     )
     parser.add_argument("--db", type=Path, required=True, help="the fresh log to hunt into")
