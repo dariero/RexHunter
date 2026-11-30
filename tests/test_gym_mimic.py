@@ -1,6 +1,6 @@
 """gym-mimic (`P2.5`): the eval's own board, a clean Greenhouse board in the eval catalogue (with
-gym-adjacent since `P5.2`), served beside the six and outside the default schedule, whose decoys
-look like prey by title.
+gym-adjacent and gym-ledger since `P5.2`), served beside the six and outside the default schedule,
+whose decoys look like prey by title.
 
 The names are looked up inside each test, so on a tree without the eval catalogue each test fails
 on its own line. Every request goes to the in-process gym; nothing reaches a network.
@@ -46,8 +46,11 @@ def test_gym_mimic_holds_four_prey_and_four_decoys() -> None:
         "gym-adjacent": Board(
             name="gym-adjacent", ats="lever", token="potoroosystems", base_url="http://gym/lever"
         ),
+        "gym-ledger": Board(
+            name="gym-ledger", ats="lever", token="bettongledger", base_url="http://gym/lever"
+        ),
     }
-    assert list(EVAL_CATALOGUE) == ["numbatlabs", "potoroosystems"]
+    assert list(EVAL_CATALOGUE) == ["numbatlabs", "potoroosystems", "bettongledger"]
     board = EVAL_CATALOGUE["numbatlabs"]
     assert (board.ats, board.plan) == ("greenhouse", HazardPlan())
     assert [(p.title, p.location, p.team, p.planted) for p in board.postings] == ROWS
@@ -106,9 +109,10 @@ async def test_the_eval_catalogue_never_serves_its_mark() -> None:
                 assert answer.status_code == 200
                 bodies.append(answer.content)
 
-    assert [b.ats for b in EVAL_CATALOGUE.values()] == ["greenhouse", "lever"]
+    assert [b.ats for b in EVAL_CATALOGUE.values()] == ["greenhouse", "lever", "lever"]
     assert {p.planted for b in EVAL_CATALOGUE.values() for p in b.postings} == {"prey", "decoy"}
-    assert len(bodies) == (2 + 8) + (2 + 8)  # gym-mimic's, then gym-adjacent's
+    # gym-mimic's, then gym-adjacent's, then gym-ledger's
+    assert len(bodies) == (2 + 8) + (2 + 8) + (2 + 12)
     for body in bodies:
         assert b"planted" not in body
         assert b'"prey"' not in body

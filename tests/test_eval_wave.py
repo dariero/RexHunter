@@ -1,5 +1,5 @@
-"""The one-wave harness (`P2.5`): each gym territory and the eval boards, gym-mimic and
-gym-adjacent (`P5.2`), hunted once into a fresh log, then scored.
+"""The one-wave harness (`P2.5`): each gym territory and the eval boards, gym-mimic, gym-adjacent
+and gym-ledger (`P5.2`), hunted once into a fresh log, then scored.
 
 Offline throughout: the baseline mode spends nothing and builds no client, and the count-only and
 live modes run over an httpx2 MockTransport with a dummy key, so nothing is sent anywhere. The
@@ -33,6 +33,7 @@ TERRITORIES = [
     "gym-pages",
     "gym-mimic",
     "gym-adjacent",
+    "gym-ledger",
 ]
 # The wire check's body 10 is the daemon's live first request on gym-greenhouse, body 11 gym-mimic's
 # and body 12 gym-greenhouse's count body: bodies 7, 9 and 8, each with prompt caching asked for
@@ -43,6 +44,9 @@ BODY_12 = "457ddb6676681959b28f0e324f4e10cddec9648cfe0070d96212676962cc8ab6"
 # Body 14 (`P5.2`): the live wave's first request on gym-adjacent, body 11 with its seed.
 BODY_14 = "5f2d1a2b95cd81ce83aa5d0a16253f410cc0299443773e4aec08c9ccdcf87fd2"
 BODY_14_SIZE = 2474
+# Body 15 (`P5.2`): the live wave's first request on gym-ledger, body 11 with its seed.
+BODY_15 = "adb1640418a546a0187167f71046282d45529329a1d2243819d99b9e105fa0df"
+BODY_15_SIZE = 2470
 DUMMY_KEY = "sk-test-not-real"
 
 type Handler = Callable[[httpx2.Request], httpx2.Response]
@@ -203,10 +207,11 @@ def test_the_wave_hunts_each_territory_once_and_stops(
         "gym-pages": (9, 0, 20),
         "gym-mimic": (2, 4, 4),
         "gym-adjacent": (2, 4, 4),
+        "gym-ledger": (0, 4, 2),
     }
     out = capsys.readouterr().out.splitlines()
     assert out[0].split()[0] == "territory"
-    assert sorted(line.split()[0] for line in out[1:9]) == sorted(TERRITORIES)
+    assert sorted(line.split()[0] for line in out[1:10]) == sorted(TERRITORIES)
     assert out[-1] == "spend: $0.0000, the whole log"
 
 
@@ -302,6 +307,29 @@ def test_gym_adjacents_first_wave_request_is_body_14(
     assert json.loads(adjacent) == {**json.loads(mimic), "messages": [seeded]}
 
 
+def test_gym_ledgers_first_wave_request_is_body_15(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        sent.append(request)
+        return httpx2.Response(200, content=NEEDS_HELP_STREAM)
+
+    monkeypatch.setenv("REXHUNTER_BRAIN", "live")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", DUMMY_KEY)
+    _offline(monkeypatch, handler)
+    _wave(monkeypatch, "--db", str(tmp_path / "wave.db"))
+
+    first = {json.loads(r.content)["messages"][0]["content"]: r.content for r in sent}
+    ledger, mimic = first[gym_seed("gym-ledger")], first[gym_seed("gym-mimic")]
+    assert (hashlib.sha256(ledger).hexdigest(), len(ledger)) == (BODY_15, BODY_15_SIZE)
+    # Body 11 with gym-ledger's seed in place of gym-mimic's, and nothing else moved.
+    assert hashlib.sha256(mimic).hexdigest() == BODY_11
+    seeded = {"role": "user", "content": gym_seed("gym-ledger")}
+    assert json.loads(ledger) == {**json.loads(mimic), "messages": [seeded]}
+
+
 def test_the_count_only_wave_counts_each_first_body(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -318,7 +346,7 @@ def test_the_count_only_wave_counts_each_first_body(
     path = tmp_path / "wave.db"
     _wave(monkeypatch, "--db", str(path), "--count-only")
 
-    # Eight counts, one per territory's first body, and no messages request at all.
+    # Nine counts, one per territory's first body, and no messages request at all.
     assert [str(r.url) for r in sent] == [brain.COUNT_TOKENS_URL] * len(TERRITORIES)
     bodies = [json.loads(r.content) for r in sent]
     assert [b["messages"] for b in bodies] == [

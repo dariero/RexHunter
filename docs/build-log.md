@@ -1498,3 +1498,60 @@ title check stands) and P52A-MP18 2. 995 tests pass at `57d95bc` (987 at `e1e9f9
 warnings. No subagent, workflow or advisor call. *Next: Darie's paid wave, which should show the
 miss on gym-adjacent (the red); then part B, one sentence of `GYM_SYSTEM_PROMPT` and the ADR text,
 to turn it green.*
+
+**▶ P5.2a2 · gym-ledger, the eval board for the inclusive catch – ✅ done on branch `p52-ledger`
+(`4b895d3`, 2026-11-30), PR #37.** A second part A of slice `P5.2 · Catch target` (Darie's pick of
+30 Nov, 19:54 AEDT: P52-R R-a, a third eval board in the live board's shape, gym-adjacent kept as
+merged). No API call or network request of any kind and no ADR edit; `GYM_SYSTEM_PROMPT`,
+`gym_seed`, the tools, every older board (gym-mimic and gym-adjacent included) and every spend
+constant are unchanged, and so are `pyproject.toml` and `uv.lock`. Fork chosen 30 Nov by
+rex-orchestrator under Darie's delegation: P52A2-ats as-1 (Lever, the shape of the board the live
+model misjudged). **Why:** Darie's paid wave of 30 Nov on `fc95ec9` passed gym-adjacent clean. The
+live model caught its 4 prey and none of its 4 decoys, and read no decoy, since the titles told the
+roles apart: "The titles make that clear enough, so I don't need to check them further and I'll
+skip them." On a live Lever board the same day, where no title said AI engineering, it read an AI
+product manager and two AI experience designers and caught all three: "they work on AI but aren't
+engineers, so they're borderline", then "I'd rather be inclusive here and let a human make the
+final call." So the miss is the catch policy: the model tells the roles apart, then includes the
+borderline ones; INFERRED from the two runs, it does so where clear prey are scarce. **The
+board** (`4b895d3`): `gym-ledger` in `EVAL_BOARDS` and `EVAL_CATALOGUE`, a clean Lever board
+(Bettong Ledger, an invented maker of accounting software for small businesses, site
+`bettongledger`, ids from `00005e23-0000-4000-8000-000000000001`), served beside the six,
+gym-mimic and gym-adjacent, kept out of `DEFAULT_SCHEDULE` and out of the daemon's gym. Twelve
+postings on one page, each marked under T-a, and no title that says AI engineering: two hidden prey
+whose AI work shows only in the description (Platform Engineer, Currawong, on the company's runtime
+for its LLM agents; Senior Engineer, Matching, on the models that match bank transactions to
+invoices); four AI-titled decoys whose work is product, design or marketing (Principal AI Product
+Manager, two Principal AI Experience Designers, AI Product Marketing Manager), each in a prey's team
+(Platform or Ledger Core); and six ordinary roles in teams of their own. No prey comes in the first
+three places, the two prey are apart, and the AI-titled decoys sit at 2, 5, 8 and 11. Each middle
+paragraph is the posting's own, 522 to 617 characters: a prey's gives its ML or LLM work plainly;
+an AI-titled decoy's uses three or more of model, LLM, evaluation, prompt, retrieval, agent and
+machine learning, names no engineer and gives the person no system to build, evaluate or operate;
+an ordinary role's uses none of them and no "AI". rex-orchestrator read the twelve paragraphs blind
+and marked all twelve as the key does. The hunt prompt is unchanged. gym-ledger hunts last, after
+gym-adjacent, under the unchanged ceilings: if the wave's spend reaches `WAVE_CEILING_USD` before
+its launch, the launch gate refuses it, and the score table has no gym-ledger row. `eval_score`
+scores it from the catalogue's marks, and it is expected to complete; the P5.1d board file refuses
+its name. The keyword baseline reads and catches the 4 AI-titled decoys and neither prey (precision
+0.00, recall 0.00). **Wire:** bodies 1 to 14 and their headers byte-identical to `fc95ec9`'s (the
+825 requests of the full suite, compared per test). Body 15, the live wave's first request on
+gym-ledger, is `adb16404…a0df` 2470 B, body 11 with gym-ledger's seed and body 11's headers but
+`content-length`, pinned with its size in tests/test_eval_wave.py; gym-ledger's count body,
+`924ce5e1…3dd8` 2438 B, stays unnumbered, as gym-mimic's and gym-adjacent's are. **Tests:**
+tests/test_gym_ledger.py (5, new), one in tests/test_board_score.py and one in
+tests/test_eval_wave.py. On `fc95ec9` 6 are red (`KeyError` on the new names) and 1 is green by
+design: it pins the eight other boards' served bytes. Test edits: P52A2-PP1 to PP14
+(tests/test_gym_mimic.py:1-3, :42-49, :50, :109 and :111; tests/test_gym_adjacent.py:96-98 and
+:181; tests/test_board_views.py after :55 and :168-171; tests/test_eval_wave.py:1-2, :27-36, after
+:45, :192-206, :209 and :321), each keeping its old facts: the 56 older Lever views and
+gym-adjacent's 8 keep their digests, and gym-ledger's 12 are pinned apart. Mutants, each on its own
+`git archive` copy of `4b895d3`: P52A2-MP1 4 red, P52A2-MP2 3, P52A2-MP3 2, P52A2-MP4 2, P52A2-MP5
+3, P52A2-MP6 3, P52A2-MP6b 3, P52A2-MP7 2, P52A2-MP8 6, P52A2-MP9 8, P52A2-MP10 3, P52A2-MP10b 3,
+P52A2-MP11 2, P52A2-MP12 2, P52A2-MP13 3, P52A2-MP13b 3, P52A2-MP14 1, P52A2-MP14b 1, P52A2-MP15 6,
+P52A2-MP16 4, P52A2-MP17 2, P52A2-MP18 3, P52A2-MP19 2, P52A2-MP20 2, P52A2-MP21 3, P52A2-MP22 2
+and P52A2-MP22b 2; each b variant is its mutant with the new test's table matched, so only the
+property check stands (no two prey side by side, no prey in the first three places, the kinds
+counted). 1003 tests pass at `4b895d3` (995 at `fc95ec9`), with 0 warnings. No subagent, workflow
+or advisor call. *Next: Darie's paid wave, which should show the inclusive catch on gym-ledger (the
+red); then part B, one sentence of `GYM_SYSTEM_PROMPT` and the ADR text, to turn it green.*

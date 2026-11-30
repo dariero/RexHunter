@@ -1,5 +1,6 @@
-"""P2.5: the one-wave eval harness: each gym territory and the eval boards, gym-mimic and
-gym-adjacent, hunted once into a fresh log, then scored (eval tier 2). SPENDS on the live path.
+"""P2.5: the one-wave eval harness: each gym territory and the eval boards, gym-mimic,
+gym-adjacent and gym-ledger, hunted once into a fresh log, then scored (eval tier 2). SPENDS on the
+live path.
 
 NOT a test: pytest must never spend. Three modes:
 
@@ -45,7 +46,7 @@ WAVE_CEILING_USD = 0.75
 MAX_ITERATIONS = 50
 BOARDS = GYM_BOARDS | EVAL_BOARDS
 CATALOGUE = GYM_CATALOGUE | EVAL_CATALOGUE
-# The six gym territories, then gym-mimic and gym-adjacent.
+# The six gym territories, then gym-mimic, gym-adjacent and gym-ledger.
 TERRITORIES: tuple[str, ...] = tuple(BOARDS)
 
 
