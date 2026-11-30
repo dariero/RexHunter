@@ -25,7 +25,7 @@ MockAnthropic = Callable[..., anthropic.AsyncAnthropic]
 # The wire check's body 3, the sniff hunt's count body, and body 8, gym-greenhouse's count body with
 # thinking on: body 7 (the daemon's live first request) without `max_tokens` and `stream`.
 BODY_3 = "95bd65977e3897fb9db0617abd947285bccc7146e83a98c4219f5fbc301f34d1"
-BODY_8 = "16d7595dabcf1c23de57f375d2122df15b29f656ea79e8d7c16893ebe521c5bf"
+BODY_8 = "76e1388512c432ef5050c71982e7b1af8f51683e2ea22c87abfb6c96b85adf19"
 
 
 def _counting(sent: list[httpx2.Request]) -> Callable[[httpx2.Request], httpx2.Response]:

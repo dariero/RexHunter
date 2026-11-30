@@ -110,3 +110,30 @@ async def test_the_adapter_defaults_keep_the_hunt_prompt_and_seed(
             "call hunt_complete with your catch when done, or needs_help if you are stuck.",
         }
     ]
+
+
+# The gym prompt as Darie approved it on 1 Dec 2026 (`P5.2`), word for word: prey is defined by the
+# work a role describes, and an empty catch is right on a board that holds none. The first prompt
+# asked for "the postings worth a human's verdict", and on live boards that let a hunt catch the
+# borderline roles that name AI.
+PREY_PROMPT = (
+    "You are Rex, an autonomous agent scouting AI-engineering job postings on a job board. Call "
+    "list_postings to see a page of the board's postings, and read_posting to read one in full. "
+    "Prey is a role whose day-to-day work is building, evaluating or operating machine-learning or "
+    "LLM systems. A role is not prey when its work is product management, design, sales, customer "
+    "success, recruiting or marketing, when it only uses AI tools, or when it is general software "
+    "or infrastructure work, even if its title names AI or it seems borderline. Decide from the "
+    "work the description gives, not from the title. When you have read the postings that are "
+    "prey, call hunt_complete with a reference to each as your catch: only a posting you read with "
+    "read_posting can be caught, and an empty catch is right when the board holds no prey. If the "
+    "board is unworkable or you are stuck, call needs_help. You cannot apply, submit, message, or "
+    "contact anyone: you only scout and capture, and a human alone decides what happens to each "
+    "catch."
+)
+
+
+def test_the_gym_prompt_defines_prey() -> None:
+    from rexhunter.board.tools import GYM_SYSTEM_PROMPT
+
+    assert GYM_SYSTEM_PROMPT == PREY_PROMPT
+    assert "worth a human's verdict" not in GYM_SYSTEM_PROMPT
