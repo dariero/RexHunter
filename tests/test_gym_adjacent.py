@@ -93,9 +93,9 @@ def test_gym_adjacent_is_an_eval_board_off_the_schedule() -> None:
     assert NAME not in stub.DEFAULT_SCHEDULE
     build_gym(GYM_CATALOGUE | EVAL_CATALOGUE)
 
-    # The wave hunts it last, after gym-mimic, and expects it to complete; its score reads the marks
-    # the catalogue plants, as every board's does.
-    assert eval_wave.TERRITORIES[-2:] == ("gym-mimic", NAME)
+    # The wave hunts it after gym-mimic, with gym-ledger last, and expects it to complete; its score
+    # reads the marks the catalogue plants, as every board's does.
+    assert eval_wave.TERRITORIES[-3:] == ("gym-mimic", NAME, "gym-ledger")
     assert expected_outcome(NAME) == COMPLETED
     assert sorted(mark for key, mark in MARKS.items() if key[0] == NAME) == (
         ["decoy"] * 4 + ["prey"] * 4
@@ -178,5 +178,6 @@ async def _served(name: str) -> str:
 async def test_every_existing_board_serves_the_same_bytes() -> None:
     from rexhunter.board.catalogue import EVAL_BOARDS
 
-    assert set(SERVED_SHA256) == set(GYM_BOARDS | EVAL_BOARDS) - {NAME}
+    # gym-ledger came after it (`P5.2`); tests/test_gym_ledger.py pins this board's bytes.
+    assert set(SERVED_SHA256) == set(GYM_BOARDS | EVAL_BOARDS) - {NAME, "gym-ledger"}
     assert {name: await _served(name) for name in SERVED_SHA256} == SERVED_SHA256
