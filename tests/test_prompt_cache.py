@@ -55,16 +55,16 @@ BODY_1 = "9a55cae7ac0258b353538d248e7e6af868ac4aa9bf93363fdd3be94ffa185a88"
 BODY_2 = "761995a6b42d31ab4bb7e4d49cae1ac52dcf727737f09d29f045fa1a9b57b3ef"
 BODY_3 = "95bd65977e3897fb9db0617abd947285bccc7146e83a98c4219f5fbc301f34d1"
 BODY_4 = "bb8870fe7fcf3651898bd99046b9e1fca0a41fa396cd91d6ad3b0179af4af8e4"
-BODY_6 = "5f41494171ac3c0473db068cbfc3fdae6d552d7f9a6fdc4e6cb76f4e3efae7a8"
-BODY_7 = "6410c3d0206e90a4ec1899fde35f6cabc54635039dab560b3a55e99cd6cfcca0"
-BODY_8 = "16d7595dabcf1c23de57f375d2122df15b29f656ea79e8d7c16893ebe521c5bf"
-BODY_9 = "d17fc81ee94efc1374c8a07ce6ffb047365fbd23cac351df0c46695ef39bbc98"
-BODY_10 = "2ae0821a905cd9dd9d8ac35446765d99bd394b4a153d97ae55dc3c55f6c42492"
-BODY_12 = "457ddb6676681959b28f0e324f4e10cddec9648cfe0070d96212676962cc8ab6"
+BODY_6 = "db20762c4e5d0c69eca6991fa1cf4b1710c12d6e8cf83843bfd90b92c7f6f83d"
+BODY_7 = "5e3cf659d3c632a9d8ad834b12821b6750f7c02fd402e9b22367e882e32455c4"
+BODY_8 = "76e1388512c432ef5050c71982e7b1af8f51683e2ea22c87abfb6c96b85adf19"
+BODY_9 = "7ddf7980d06094a1af8ad0cada3d7564484dfc6f8ebbb625d1f3f9a3c027c41a"
+BODY_10 = "a171dcda984a51cb0a857b008dbc7a5c81c70cb922a23cb32d0f765f4ddb2ada"
+BODY_12 = "c466d363021c513a6c875412334a52fb427c97544ed859bfe3b81f917a02f2ad"
 # Body 13 (`P4.1`): the live brain's request on gym-drift after a resume, the drift's failure the
 # last tool result, pinned with its size.
-BODY_13 = "54367d4a0c7e3fef4578cd7811bd4368cbda464dc6d4156f5b401d0e0c50c106"
-BODY_13_SIZE = 2838
+BODY_13 = "a14a799c76a05266e7b88c989513bfa4f54394f27edd0006a92b2e06f88ceda1"
+BODY_13_SIZE = 3305
 # The recorded first call of the 26 Nov 2026 gym-drift hunt: its list, whose renamed field parks.
 GYM_DRIFT_CALL = (
     Path(__file__).parent

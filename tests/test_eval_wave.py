@@ -38,15 +38,15 @@ TERRITORIES = [
 # The wire check's body 10 is the daemon's live first request on gym-greenhouse, body 11 gym-mimic's
 # and body 12 gym-greenhouse's count body: bodies 7, 9 and 8, each with prompt caching asked for
 # (P5.1).
-BODY_10 = "2ae0821a905cd9dd9d8ac35446765d99bd394b4a153d97ae55dc3c55f6c42492"
-BODY_11 = "d0cd6ff6cadd35b8cdf10d2ed1a6e49d45f0cbd0f5a86811293936972a1ea0a2"
-BODY_12 = "457ddb6676681959b28f0e324f4e10cddec9648cfe0070d96212676962cc8ab6"
+BODY_10 = "a171dcda984a51cb0a857b008dbc7a5c81c70cb922a23cb32d0f765f4ddb2ada"
+BODY_11 = "bbc0d3f4dca64da25fc5239a4f4da13cd8d3a720d9a32a0da4854dfb734d0197"
+BODY_12 = "c466d363021c513a6c875412334a52fb427c97544ed859bfe3b81f917a02f2ad"
 # Body 14 (`P5.2`): the live wave's first request on gym-adjacent, body 11 with its seed.
-BODY_14 = "5f2d1a2b95cd81ce83aa5d0a16253f410cc0299443773e4aec08c9ccdcf87fd2"
-BODY_14_SIZE = 2474
+BODY_14 = "ccd393f23ef6286470c086afffafffa9d236e0e35a43db40a827b07115e71ceb"
+BODY_14_SIZE = 2941
 # Body 15 (`P5.2`): the live wave's first request on gym-ledger, body 11 with its seed.
-BODY_15 = "adb1640418a546a0187167f71046282d45529329a1d2243819d99b9e105fa0df"
-BODY_15_SIZE = 2470
+BODY_15 = "5946fe9283bf416619e1aaeaf5e99af995dd425018e6dbbd69b21107864f5867"
+BODY_15_SIZE = 2937
 DUMMY_KEY = "sk-test-not-real"
 
 type Handler = Callable[[httpx2.Request], httpx2.Response]
