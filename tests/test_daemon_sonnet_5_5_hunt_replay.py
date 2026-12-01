@@ -154,7 +154,7 @@ async def _replay(run: Run, db_path: Path, mock_anthropic: MockAnthropic) -> Rep
     reg = ToolRegistry()
     reg.tool(sniff)
     async with mock_anthropic(handler, api_key="replay") as client:
-        # The daemon's live brain (`brain.select_brain_for`), on the recorded model.
+        # The daemon's live brain (`wiring.select_brain_for`), on the recorded model.
         brain_for = brain.adapter_brain_for(
             client=client,
             model=RECORDED_MODEL,

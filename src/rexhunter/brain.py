@@ -32,7 +32,6 @@ SDK. `request_headers` is gone: the factory owns the headers.
 import json
 import os
 import ssl
-import sys
 from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from typing import Any, cast
 
@@ -67,7 +66,6 @@ from rexhunter.events import (
     WrapUpNoticeEvent,
 )
 from rexhunter.tools import ToolRegistry, default_view
-lazy from rexhunter import stub  # lazy: the stub path pulls in no adapter/client machinery
 
 _TOOL_USE = "tool_use"  # the Anthropic content-block type we act on
 
@@ -774,7 +772,7 @@ def _without_defs_descriptions(schema: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _seed_directive(territory: str) -> str:
+def seed_directive(territory: str) -> str:
     """The opening user turn: name the territory and the tools it can call."""
     return (
         f"Hunt {territory} for AI-engineering job postings. Call sniff to investigate; "
@@ -798,7 +796,7 @@ def project_messages(
     context: Sequence[TrajectoryEvent],
     registry: ToolRegistry | None = None,
     *,
-    seed: Callable[[str], str] = _seed_directive,
+    seed: Callable[[str], str] = seed_directive,
 ) -> list[dict[str, Any]]:
     """Fold the trajectory log into a valid Anthropic `messages` array (P5 Unit 2c). This is a
     PROJECTION of the log (invariant 2), derived per brain call — not a second stored chat history.
@@ -1164,7 +1162,7 @@ def adapter_brain_for(
     thinking: dict[str, Any] | None = None,
     stream: bool = False,
     system: str = HUNT_SYSTEM_PROMPT,
-    seed: Callable[[str], str] = _seed_directive,
+    seed: Callable[[str], str] = seed_directive,
     prompt_cache: bool = False,
 ) -> Callable[[str], Brain]:
     """A `brain_for` factory (the scheduler's seam, `scheduler.py`) backed by the Anthropic Messages
@@ -1173,7 +1171,7 @@ def adapter_brain_for(
     call, a `MockTransport` in tests), the same single-owner discipline the run connections follow.
 
     Each turn (P5 Unit 2c): project the log into `messages` (`project_messages`, inv 2), opened by
-    `seed(territory)`, and thread `system`. Both default to the sniff hunt's (`_seed_directive`,
+    `seed(territory)`, and thread `system`. Both default to the sniff hunt's (`seed_directive`,
     `HUNT_SYSTEM_PROMPT`), so a caller that passes neither sends today's bytes; a board hunt passes
     the gym's (`board.tools`). `prompt_cache` adds `PROMPT_CACHE` to every request, automatic
     caching at the default 5-minute lifetime that cost.py prices, and only `select_brain_for`'s
@@ -1296,65 +1294,3 @@ def adapter_brain_for(
         return brain
 
     return brain_for
-
-
-def paid_entry(*, before: str, paid: str) -> tuple[str, bool]:
-    # The gate the three paid entrypoints share (smoke, hunt_smoke, hunt_smoke_thinking), in
-    # their order: the key, or a typed exit before any client exists; then, unless
-    # `--count-only` asks for the free pre-flight alone, the second opt-in, the one
-    # `select_brain_for` asks the daemon for. Returns the key and whether the run is count-only.
-    api_key = os.environ.get("ANTHROPIC_API_KEY")
-    if not api_key:
-        raise SystemExit(f"ANTHROPIC_API_KEY is not set — export it before {before}.")
-    count_only = "--count-only" in sys.argv  # the free pre-flight only: it spends nothing
-    if not count_only and os.environ.get("REXHUNTER_BRAIN") != "live":
-        raise SystemExit(
-            f"refusing to spend: set REXHUNTER_BRAIN=live to run the paid {paid} (opt-in only)."
-        )
-    return api_key, count_only
-
-
-def select_brain_for(
-    registry: ToolRegistry,
-    *,
-    default: Callable[[str], Brain] | None = None,
-    system: str = HUNT_SYSTEM_PROMPT,
-    seed: Callable[[str], str] = _seed_directive,
-) -> tuple[Callable[[str], Brain], anthropic.AsyncAnthropic | None]:
-    """The autonomous-spender containment (P5 Unit 2c): the daemon's `brain_for`, selected by the
-    `REXHUNTER_BRAIN` env var. Default `"stub"` returns a no-spend brain and no client — a default
-    start constructs nothing that could hit the network; `default` (the daemon's injectable stub
-    seam, `daemon_config`'s or `live_config`'s brain) is returned when given, else the module
-    `stub_brain_for`.
-    `"live"` is the single opt-in that arms spending: it builds the STREAMING/THINKING adapter (`P5`
-    Unit 3 — `stream=True` + adaptive thinking, so Rex's reasoning relays through the hub) over a
-    real SDK client (`anthropic_client`, max_retries=0 + the pinned wire) and RETURNS that client so
-    the caller (lifespan / entrypoints) owns its close. `system` and `seed` reach that adapter
-    (`adapter_brain_for`'s, the sniff hunt's by default); the daemon passes the gym's (D9). The
-    live brain asks for prompt caching (`prompt_cache`, `P5.1`), so the prefix each later call of
-    a hunt repeats can be read from the cache at the read price.
-    Any other value is a hard error, never a silent fall-through to spending.
-    """
-    mode = os.environ.get("REXHUNTER_BRAIN", "stub")
-    if mode == "stub":
-        if default is not None:
-            return default, None
-        return stub.stub_brain_for, None
-    if mode == "live":
-        api_key = os.environ.get("ANTHROPIC_API_KEY")
-        if not api_key:
-            raise RuntimeError("REXHUNTER_BRAIN=live requires ANTHROPIC_API_KEY to be set")
-        client = anthropic_client(api_key, timeout=120.0)
-        brain_for = adapter_brain_for(
-            client=client,
-            model=SMOKE_MODEL,
-            registry=registry,
-            max_tokens=HUNT_MAX_TOKENS,
-            thinking=HUNT_THINKING,
-            stream=True,  # the daemon streams reasoning to /events — the Unit-3 brain, not 2c's
-            system=system,
-            seed=seed,
-            prompt_cache=True,
-        )
-        return brain_for, client
-    raise ValueError(f"unknown REXHUNTER_BRAIN={mode!r} (expected 'stub' or 'live')")

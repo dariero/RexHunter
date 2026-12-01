@@ -14,8 +14,8 @@ Every mode refuses a PATH that exists, or whose -wal or -shm exists: a posting a
 is not penned again, so the score reads a fresh log only. `--baseline` hunts with the scripted
 keyword baseline (`board.baseline`): no key, no Anthropic client, no spend. `--count-only` is the
 free pre-flight: `count_tokens` on each territory's exact first body, printed, and no hunt. The paid
-wave is the daemon's live brain (`brain.select_brain_for` with the gym prompt and seed), opted into
-twice (`brain.paid_entry`). A hunting mode runs one hunt per territory through
+wave is the daemon's live brain (`wiring.select_brain_for` with the gym prompt and seed), opted into
+twice (`wiring.paid_entry`). A hunting mode runs one hunt per territory through
 `scheduler.run_hunts`, never the daemon's scheduler, under `RUN_CEILING_USD` a run and
 `WAVE_CEILING_USD` the wave, on the in-process gym over the six boards and the eval boards, and then
 prints the score table (`eval_score`) and the wave's spend.
@@ -29,7 +29,7 @@ from pathlib import Path
 
 import httpx2
 
-from rexhunter import brain, eval_score, hunt_smoke, scheduler, stub
+from rexhunter import brain, eval_score, hunt_smoke, scheduler, stub, wiring
 from rexhunter.board.baseline import baseline_brain_for
 from rexhunter.board.catalogue import EVAL_BOARDS, EVAL_CATALOGUE, GYM_BOARDS, GYM_CATALOGUE
 from rexhunter.board.client import BoardClient
@@ -91,7 +91,7 @@ async def run_baseline_wave(path: Path) -> None:
 async def run_live_wave(path: Path) -> None:
     async with _gym() as board:
         registry = build_registry(board, BOARDS)
-        brain_for, client = brain.select_brain_for(
+        brain_for, client = wiring.select_brain_for(
             registry, system=GYM_SYSTEM_PROMPT, seed=gym_seed
         )
         try:
@@ -147,7 +147,7 @@ def main() -> None:
         asyncio.run(run_baseline_wave(path))
         return
     # The gate the paid entrypoints share comes first, before any argument is read.
-    api_key, count_only = brain.paid_entry(before="the pre-flight or wave", paid="wave")
+    api_key, count_only = wiring.paid_entry(before="the pre-flight or wave", paid="wave")
     path = _db_path(argv)
     refuse_an_existing_log(path)
     if count_only:

@@ -31,7 +31,7 @@ import httpx2
 import pytest
 from pydantic import ValidationError
 
-from rexhunter import brain, cost, db, hunt_smoke, stub
+from rexhunter import brain, cost, db, hunt_smoke, stub, wiring
 from rexhunter.decisions import Context, Decision, ThinkingSink
 from rexhunter.errors import BrainCallError
 from rexhunter.events import (
@@ -675,7 +675,7 @@ def test_fold_cost_prices_usage_and_ignores_non_usage() -> None:
 
 def test_default_brain_is_stub_and_constructs_no_client(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("REXHUNTER_BRAIN", raising=False)
-    brain_for, client = brain.select_brain_for(stub.build_registry())
+    brain_for, client = wiring.select_brain_for(stub.build_registry())
     assert brain_for is stub.stub_brain_for  # the no-spend stub
     assert client is None  # nothing that could hit the network was constructed
 
@@ -683,7 +683,7 @@ def test_default_brain_is_stub_and_constructs_no_client(monkeypatch: pytest.Monk
 async def test_live_brain_is_opt_in_and_never_called(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("REXHUNTER_BRAIN", "live")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-real")
-    brain_for, client = brain.select_brain_for(stub.build_registry())
+    brain_for, client = wiring.select_brain_for(stub.build_registry())
     try:
         assert client is not None  # explicit opt-in constructed the paid adapter's client
         assert brain_for is not stub.stub_brain_for
@@ -698,7 +698,7 @@ async def test_the_live_client_comes_from_the_factory(monkeypatch: pytest.Monkey
     monkeypatch.setenv("REXHUNTER_BRAIN", "live")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-real")
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://elsewhere.invalid")  # a bare client obeys it
-    _brain_for, client = brain.select_brain_for(stub.build_registry())
+    _brain_for, client = wiring.select_brain_for(stub.build_registry())
     assert client is not None
     try:
         assert client.max_retries == 0

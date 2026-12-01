@@ -22,7 +22,7 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, cost, db, scheduler, server, stub
+from rexhunter import brain, cost, db, scheduler, server, stub, wiring
 from rexhunter.decisions import Brain, Context, Decision, HuntComplete, ThinkingSink
 from rexhunter.events import UsageEvent
 from rexhunter.hub import Envelope
@@ -39,7 +39,7 @@ def test_default_brain_is_stub_and_no_client(monkeypatch: pytest.MonkeyPatch) ->
     """Default (no env) → the no-spend stub and NO client: a default start constructs nothing that
     could hit the network (the autonomous-spender containment, unchanged)."""
     monkeypatch.delenv("REXHUNTER_BRAIN", raising=False)
-    brain_for, client = brain.select_brain_for(stub.build_registry())
+    brain_for, client = wiring.select_brain_for(stub.build_registry())
     assert brain_for is stub.stub_brain_for
     assert client is None
 
@@ -56,7 +56,7 @@ def test_stub_mode_returns_the_injected_default(monkeypatch: pytest.MonkeyPatch)
 
         return _brain
 
-    brain_for, client = brain.select_brain_for(stub.build_registry(), default=sentinel_brain_for)
+    brain_for, client = wiring.select_brain_for(stub.build_registry(), default=sentinel_brain_for)
     assert brain_for is sentinel_brain_for  # the injected default, not the module stub
     assert client is None
 
@@ -83,7 +83,7 @@ async def test_live_selects_the_streaming_thinking_brain(monkeypatch: pytest.Mon
         return brain_for
 
     monkeypatch.setattr(brain, "adapter_brain_for", spy)
-    brain_for, client = brain.select_brain_for(stub.build_registry())
+    brain_for, client = wiring.select_brain_for(stub.build_registry())
     try:
         assert captured["stream"] is True
         assert captured["thinking"] == brain.HUNT_THINKING
@@ -140,7 +140,7 @@ async def test_the_live_daemon_brain_asks_for_summarized_thinking(
         return factory(api_key, transport=httpx2.MockTransport(handler), timeout=timeout)
 
     monkeypatch.setattr(brain, "anthropic_client", offline_client)
-    brain_for, client = brain.select_brain_for(stub.build_registry())
+    brain_for, client = wiring.select_brain_for(stub.build_registry())
     assert client is not None
 
     async def sink(_text: str) -> None:

@@ -33,7 +33,7 @@ import anthropic
 from anthropic import AsyncAPIResponse
 from anthropic.types import Message
 
-from rexhunter import brain
+from rexhunter import brain, wiring
 from rexhunter.decisions import Decision, ToolCallDecision
 from rexhunter.stub import build_registry
 
@@ -193,7 +193,7 @@ async def run_smoke(
 
 
 def main() -> None:
-    api_key, count_only = brain.paid_entry(before="the smoke call", paid="smoke")
+    api_key, count_only = wiring.paid_entry(before="the smoke call", paid="smoke")
 
     async def _go() -> None:
         # max_retries=0 (brain.anthropic_client): exactly one messages call, the hard one-call
