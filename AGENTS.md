@@ -105,11 +105,14 @@ Emerges over the stages; target shape:
 src/rexhunter/
 ├── db.py            # connect(), schema bootstrap, start_run, append_event   ← P1
 ├── events.py        # Pydantic discriminated-union event types               ← P2.1
+├── errors.py        # tool + brain error taxonomy, parse_retry_after         ← S1
+├── decisions.py     # Decision union, Brain, the terminal tools              ← S1
 ├── hub.py           # in-process broadcast hub (per-viewer queues)           ← P3
 ├── loop.py          # hand-rolled plan→tool→observe agent loop               ← P2.2
 ├── tools/           # @rex_tool registry + tool handlers                     ← P2.2
 ├── verdicts.py      # awaiting_verdict state machine, park-and-persist       ← P4
 ├── brain.py         # provider-agnostic LLM socket                           ← P5
+├── wiring.py        # select_brain_for + paid_entry: which brain runs        ← S1
 ├── scheduler.py     # per-territory deadline scheduler                       ← P2.3
 ├── server.py        # FastAPI app: lifespan, SSE feed, POST endpoints
 └── board/           # mock job board (gym) + live Greenhouse/Lever adapters
@@ -138,8 +141,15 @@ current position; this is the entry point, not a one-file answer. Slices are nam
 `P3`); say the slice-ID, or "the slice after `P2.2`". Don't start a slice until the prior
 slice's gate (ADR Definition-of-done) is green.
 
-**Current position (1 Dec 2026, after PR #38):** slice `P5.2 · Catch target` (Darie's picks of 30
-Nov) has landed, with its ADR row, paragraph, DoD #5 clause and accepted limit. Prey is a role whose
+**Current position (1 Dec 2026, after PR #39):** slice `S1 · Contracts out of the loop`, the first
+of the stabilisation roadmap Darie approved on 1 Dec (`S1`, `S2`, `P4.2`, `S3`, `P4.3`, `P5.3`,
+`P5.4`), has landed (PR #39). A pure move, with no change in behaviour or on the wire: the error
+taxonomy and `parse_retry_after` now live in `errors.py`; the decision types, `Brain` and the
+terminal tools in `decisions.py`; and `select_brain_for` and `paid_entry` in `wiring.py`. No board
+module and not `brain.py` imports the loop, `brain.py` no longer imports the stub, and
+`tests/test_architecture.py` pins those import layers. Next is `S2 · Brain split`. Before it, slice
+`P5.2 · Catch target` (Darie's picks of 30 Nov) landed, with its ADR row, paragraph, DoD #5 clause
+and accepted limit. Prey is a role whose
 day-to-day work is building, evaluating or operating machine-learning or LLM systems. P5.2a (PR #36)
 and P5.2a2 (PR #37) added two eval boards on the Lever shape, gym-adjacent and gym-ledger, whose
 decoys are AI-titled roles that are not engineering. Under the first gym prompt, Darie's paid waves
@@ -147,8 +157,8 @@ of 30 Nov and 1 Dec passed both clean, while two live rounds on the live boards 
 are not prey: "I'd rather be inclusive here and let a human make the final call". P5.2b (PR #38)
 replaced that prompt's "the postings worth a human's verdict" with the prey definition and an empty
 catch, and re-pinned every request body that carries the prompt; the sniff prompt, `hunt_complete`'s
-descriptions and the wrap-up notice keep their old words. Next is Darie's paid green wave on the
-gym, then a live round. Every slice in the ADR's table has landed. Before `P5.2`, `P4.1`,
+descriptions and the wrap-up notice keep their old words. Its next step was Darie's paid green wave
+on the gym, then a live round. Every slice in the ADR's table has landed. Before `P5.2`, `P4.1`,
 park-and-persist on drift, landed (PR #34): ADR DoD #4's park-and-persist clause. A
 board body that fails the board boundary raises `DriftError`; with park on, the loop logs its fatal
 `ErrorEvent`, appends `AwaitingInterventionEvent` and waits in memory for a click through the
