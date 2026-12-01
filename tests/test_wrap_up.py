@@ -421,3 +421,15 @@ async def test_the_live_callers_turn_the_notice_on(
         [live],
         [live, False],
     )
+
+
+# The notice as Darie approved it on 27 Nov 2026, word for word. Every other test here compares the
+# notice with the constant itself, so only this one fails when its text changes.
+APPROVED_WRAP_UP_TEXT = (
+    "Budget: this is your last call before this hunt's spend limit. Call hunt_complete now with"
+    " the postings you have read that are worth a human's verdict, or needs_help."
+)
+
+
+def test_the_wrap_up_notice_keeps_darie_s_text() -> None:
+    assert WRAP_UP_TEXT == APPROVED_WRAP_UP_TEXT
