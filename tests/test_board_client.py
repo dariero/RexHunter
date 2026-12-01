@@ -19,7 +19,7 @@ from pydantic import ValidationError
 from rexhunter.board import PAGE_SIZE, Board
 from rexhunter.board.adapters import ADAPTERS, body_text
 from rexhunter.board.client import BoardClient
-from rexhunter.loop import FatalToolError, RetryableToolError
+from rexhunter.errors import FatalToolError, RetryableToolError
 
 pytestmark = pytest.mark.anyio
 

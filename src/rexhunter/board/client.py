@@ -23,7 +23,7 @@ from types import TracebackType
 import httpx2
 
 from rexhunter.board import BOARD_TIMEOUT_S
-from rexhunter.loop import FatalToolError, RetryableToolError, parse_retry_after
+from rexhunter.errors import FatalToolError, RetryableToolError, parse_retry_after
 
 
 class BoardClient:

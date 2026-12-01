@@ -43,6 +43,7 @@ from anthropic import AsyncAPIResponse
 from anthropic.types import Message
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from rexhunter.errors import BrainCallError, parse_retry_after
 from rexhunter.events import (
     BrainExchangeEvent,
     BrainParseError,
@@ -55,14 +56,12 @@ from rexhunter.events import (
 )
 from rexhunter.loop import (
     Brain,
-    BrainCallError,
     Context,
     Decision,
     HuntComplete,
     NeedsHelp,
     ThinkingSink,
     ToolCallDecision,
-    parse_retry_after,
 )
 from rexhunter.tools import ToolRegistry, default_view
 lazy from rexhunter import stub  # lazy: the stub path pulls in no adapter/client machinery
@@ -1143,7 +1142,7 @@ def brain_call_error(
     The error body rides along (invariant 6). The message names the real cause, not the SDK's
     generic wrapper text, as HEAD's ErrorEvent did. The stream checks in `_drive_stream` raise
     their BrainCallError directly; this translates only what the SDK and the transport raise. A
-    status response's `retry-after` header rides along too (W3.2-B2, `loop.parse_retry_after`),
+    status response's `retry-after` header rides along too (W3.2-B2, `errors.parse_retry_after`),
     for the loop's backoff. `exchange` is the attempt's raw I/O (W3.3), passed through for the
     loop."""
     if isinstance(exc, anthropic.APIStatusError):

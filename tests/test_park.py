@@ -34,12 +34,11 @@ from rexhunter.board.catalogue import GYM_BOARDS, GYM_CATALOGUE
 from rexhunter.board.client import BoardClient
 from rexhunter.board.gym import GymBoard, GymPosting, HazardPlan, build_gym
 from rexhunter.board.tools import build_registry, gym_seed
+from rexhunter.errors import DriftError, FatalToolError
 from rexhunter.loop import (
     Brain,
     Context,
     Decision,
-    DriftError,
-    FatalToolError,
     HuntComplete,
     NeedsHelp,
     ThinkingSink,

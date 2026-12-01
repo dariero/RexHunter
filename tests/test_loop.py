@@ -13,13 +13,13 @@ import aiosqlite
 import pytest
 
 from rexhunter import db
+from rexhunter.errors import RetryableToolError
 from rexhunter.events import ErrorEvent, ToolCallEvent, ToolResultEvent, TrajectoryEvent
 from rexhunter.loop import (
     Brain,
     Decision,
     HuntComplete,
     NeedsHelp,
-    RetryableToolError,
     ThinkingSink,
     ToolCallDecision,
     run_hunt,

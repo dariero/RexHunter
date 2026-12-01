@@ -45,6 +45,7 @@ import httpx2
 import pytest
 
 from rexhunter import brain, cost, db, loop, scheduler
+from rexhunter.errors import RetryableToolError
 from rexhunter.events import BrainExchangeEvent, ErrorEvent, TrajectoryEvent, UsageEvent
 from rexhunter.loop import (
     Brain,
@@ -52,7 +53,6 @@ from rexhunter.loop import (
     Decision,
     HuntComplete,
     NeedsHelp,
-    RetryableToolError,
     ThinkingSink,
     ToolCallDecision,
     run_hunt,

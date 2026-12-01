@@ -7,7 +7,7 @@ backstop. A ToolError carries the response bytes the tool got, stored on its Err
 (invariant 6), and a RetryableToolError's `retry_after` sets the least wait before its retry, cut
 to RETRY_AFTER_CAP_S.
 
-The tool errors are looked up on `loop` inside each test, so on a tree without them each test
+The tool errors are looked up on `errors` inside each test, so on a tree without them each test
 fails on its own line. Every response is built here from literals; nothing under tests/fixtures/
 is read or written. Zero network: a MockTransport answers every brain call.
 """
@@ -21,7 +21,7 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, db, loop
+from rexhunter import brain, db, errors, loop
 from rexhunter.events import ErrorEvent, ToolResultEvent, TrajectoryEvent
 from rexhunter.loop import Brain, Decision, HuntComplete, ToolCallDecision, run_hunt
 from rexhunter.tools import ToolFn, ToolRegistry
@@ -190,7 +190,7 @@ async def test_a_tool_retry_waits_at_least_its_retry_after(
         nonlocal attempts
         attempts += 1
         if attempts <= 2:
-            raise loop.RetryableToolError("busy", retry_after=3.0)
+            raise errors.RetryableToolError("busy", retry_after=3.0)
         return "ok"
 
     _, row = await _tool_hunt(tmp_path, scripted_brain, board, retry_budget=2)
@@ -202,7 +202,7 @@ async def test_a_tool_retry_after_is_cut_to_the_cap(
     tmp_path: Path, scripted_brain: BrainFactory, retry_waits: list[float]
 ) -> None:
     async def board() -> str:
-        raise loop.RetryableToolError("busy", retry_after=600.0)
+        raise errors.RetryableToolError("busy", retry_after=600.0)
 
     _, row = await _tool_hunt(tmp_path, scripted_brain, board, retry_budget=2)
     assert retry_waits == [loop.RETRY_AFTER_CAP_S] * 2
@@ -217,12 +217,12 @@ async def test_a_tool_error_keeps_its_response_bytes(
     name: str, retryable: bool, tmp_path: Path, scripted_brain: BrainFactory
 ) -> None:
     body = b"\xe9 an error body that is not UTF-8"
-    error_type: type[loop.ToolError] = getattr(loop, name)  # not evaluated at run time
+    error_type: type[errors.ToolError] = getattr(errors, name)  # not evaluated at run time
 
     async def board() -> str:
         raise error_type("the board said no", raw_response=body)
 
     events, row = await _tool_hunt(tmp_path, scripted_brain, board, retry_budget=1)
-    errors = [(e.retryable, e.raw_response) for e in events if isinstance(e, ErrorEvent)]
-    assert errors == [(retryable, body)] * (2 if retryable else 1)  # each attempt, base64 both ways
+    logged = [(e.retryable, e.raw_response) for e in events if isinstance(e, ErrorEvent)]
+    assert logged == [(retryable, body)] * (2 if retryable else 1)  # each attempt, base64 both ways
     assert row == ("aborted", "tool failure")
