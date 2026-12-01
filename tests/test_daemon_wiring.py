@@ -23,9 +23,9 @@ import httpx2
 import pytest
 
 from rexhunter import brain, cost, db, scheduler, server, stub
+from rexhunter.decisions import Brain, Context, Decision, HuntComplete, ThinkingSink
 from rexhunter.events import UsageEvent
 from rexhunter.hub import Envelope
-from rexhunter.loop import Brain, Context, Decision, HuntComplete, ThinkingSink
 from rexhunter.tools import ToolRegistry
 from rexhunter.verdicts import Drafter
 

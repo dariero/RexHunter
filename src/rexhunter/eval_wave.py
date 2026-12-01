@@ -35,7 +35,7 @@ from rexhunter.board.catalogue import EVAL_BOARDS, EVAL_CATALOGUE, GYM_BOARDS, G
 from rexhunter.board.client import BoardClient
 from rexhunter.board.gym import build_gym
 from rexhunter.board.tools import GYM_SYSTEM_PROMPT, build_registry, gym_seed
-from rexhunter.loop import Brain
+from rexhunter.decisions import Brain
 from rexhunter.tools import ToolRegistry
 
 # The wave's two ceilings (USD), each checked before every brain attempt: a hunt can pass

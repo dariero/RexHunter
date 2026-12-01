@@ -21,10 +21,10 @@ from datetime import datetime
 from typing import Any, Literal, assert_never
 
 import aiosqlite
-from pydantic import BaseModel, Field, ValidationError
-from pydantic.json_schema import SkipJsonSchema
+from pydantic import BaseModel, ValidationError
 
 from rexhunter import cost, db, events, verdicts
+from rexhunter.decisions import Brain, Context, Decision, HuntComplete, NeedsHelp, ToolCallDecision
 from rexhunter.errors import BrainCallError, DriftError, RetryableToolError, ToolError
 from rexhunter.parking import Parking, Resolution
 from rexhunter.tools import ToolFn, ToolRegistry
@@ -124,72 +124,6 @@ async def execute_once(fn: ToolFn, kwargs: dict[str, Any], *, timeout_s: float) 
         result = await fn(**kwargs)
     return _to_bytes(result)
 
-
-# ── Decisions: the brain's output, the loop's input (Unit D) ─────────────────
-
-
-class ToolCallDecision(BaseModel):
-    """Run a tool with these args. In P5 the brain validates the provider's tool_use block
-    into this; in P2.2 the stub brain constructs it directly (no model, no spend)."""
-
-    tool: str
-    args: dict[str, Any]
-    tool_use_id: str = ""  # the provider's correlation key (P5); "" for the stub brain
-    usage: events.UsageEvent | None = None  # per-call token cost (P5 Unit 2c); None = no spend
-    assistant_content: bytes = b""  # the WHOLE turn: the response's `content` array as JSON bytes
-    # (W2.3, D7), set by `brain.parse_decision` on both paths; b"" for the stub/scripted brains
-    # the attempt's raw I/O (W3.3); None = none. Kept out of the JSON schema: HuntComplete and
-    # NeedsHelp derive the terminal tools' `input_schema` the model sees (`brain.build_tools`).
-    exchange: SkipJsonSchema[events.BrainExchangeEvent | None] = None
-
-
-class HuntComplete(BaseModel):
-    """Terminal: the hunt is done. The outcome lives in runs (like P1) - no terminal event.
-
-    `catch` names the postings the hunt judged worth a human verdict, each by reference (board,
-    posting_id); on completion each reference this run's own posting-source results hold is
-    written to the prey pen (status='awaiting_verdict') with the board's bytes, BEFORE the run
-    closes (P4; `_capture_catch`). Capturing is an internal state write, not an externally visible
-    side effect - Tiny Arms (invariant 4) is untouched: the human verdict, not Rex, is what later
-    moves a captured row."""
-
-    catch: list[events.PostingRef] = Field(
-        default=[],
-        description=(
-            "A reference to each posting you read with read_posting in this hunt and judge worth "
-            "a human's verdict."
-        ),
-    )
-    # per-call token cost (P5 Unit 2c); None = no spend. Kept out of the JSON schema like
-    # `exchange` (W3.4, W3.3-F1): the model is never shown a `usage` input.
-    usage: SkipJsonSchema[events.UsageEvent | None] = None
-    # the attempt's raw I/O (W3.3); None = none. Kept out of the JSON schema: HuntComplete and
-    # NeedsHelp derive the terminal tools' `input_schema` the model sees (`brain.build_tools`).
-    exchange: SkipJsonSchema[events.BrainExchangeEvent | None] = None
-
-
-class NeedsHelp(BaseModel):
-    """Terminal: Rex is stuck and wants a human. P2.2 ends the run cleanly with
-    outcome="needs_help"; the durable-pause machinery (awaiting_verdict, park-and-persist)
-    is P4. needs_help collapses to aborted trivially later; aborted can't be split back."""
-
-    # per-call token cost (P5 Unit 2c); None = no spend. Kept out of the JSON schema like
-    # `exchange` (W3.4, W3.3-F1): the model is never shown a `usage` input.
-    usage: SkipJsonSchema[events.UsageEvent | None] = None
-    # the attempt's raw I/O (W3.3); None = none. Kept out of the JSON schema: HuntComplete and
-    # NeedsHelp derive the terminal tools' `input_schema` the model sees (`brain.build_tools`).
-    exchange: SkipJsonSchema[events.BrainExchangeEvent | None] = None
-
-
-type Decision = ToolCallDecision | HuntComplete | NeedsHelp
-type Context = list[events.TrajectoryEvent]
-
-# The live-reasoning relay sink (`P5` Unit 3b): the brain calls it with each streamed thinking
-# delta; the loop's closure appends a ThinkingDelta write-ahead (inv 1) then the hub broadcasts it.
-# Threaded to `brain()` at CALL time (the loop owns conn/run_id/publish), so the scheduler and
-# `select_brain_for` are untouched. A non-streaming brain (stub/scripted) simply never calls it.
-type ThinkingSink = Callable[[str], Awaitable[None]]
-type Brain = Callable[[Context, ThinkingSink], Awaitable[Decision]]
 
 # The run-finished pulse hook (frontend Step 2a): an id-less NOTIFICATION of the already-committed
 # runs.outcome, fanned to live viewers post-commit (inv 1) — hub.notify's shape, never publish (no

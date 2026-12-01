@@ -16,8 +16,15 @@ from pathlib import Path
 import pytest
 
 from rexhunter import db, events, loop
+from rexhunter.decisions import (
+    Brain,
+    Context,
+    Decision,
+    HuntComplete,
+    ThinkingSink,
+    ToolCallDecision,
+)
 from rexhunter.hub import Envelope, Hub
-from rexhunter.loop import Brain, Context, Decision, HuntComplete, ThinkingSink, ToolCallDecision
 from rexhunter.tools import ToolRegistry
 
 pytestmark = pytest.mark.anyio

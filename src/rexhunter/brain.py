@@ -43,6 +43,18 @@ from anthropic import AsyncAPIResponse
 from anthropic.types import Message
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from rexhunter import decisions
+from rexhunter.decisions import (
+    HUNT_COMPLETE,
+    NEEDS_HELP,
+    Brain,
+    Context,
+    Decision,
+    HuntComplete,
+    NeedsHelp,
+    ThinkingSink,
+    ToolCallDecision,
+)
 from rexhunter.errors import BrainCallError, parse_retry_after
 from rexhunter.events import (
     BrainExchangeEvent,
@@ -54,22 +66,8 @@ from rexhunter.events import (
     UsageEvent,
     WrapUpNoticeEvent,
 )
-from rexhunter.loop import (
-    Brain,
-    Context,
-    Decision,
-    HuntComplete,
-    NeedsHelp,
-    ThinkingSink,
-    ToolCallDecision,
-)
 from rexhunter.tools import ToolRegistry, default_view
 lazy from rexhunter import stub  # lazy: the stub path pulls in no adapter/client machinery
-
-# Reserved tool names that map to terminal decisions rather than a registry dispatch. Unit 2a's
-# adapter presents these to the model as tools (the D1 cross-unit commitment, honoured here).
-HUNT_COMPLETE = "hunt_complete"
-NEEDS_HELP = "needs_help"
 
 _TOOL_USE = "tool_use"  # the Anthropic content-block type we act on
 
@@ -674,14 +672,6 @@ class StreamAssembler:
 
 # ── The provider adapter (Unit 2a) + the shared request shape (Unit 2b): the SDK in raw mode ──
 
-# Concise, model-facing descriptions for the reserved terminal tools. These are prose (how the
-# model should use the signal), NOT the schema — the schema is still DERIVED from the typed model
-# (`model_json_schema()`), so ADR §What point 1 ("never hand-written schemas") holds.
-_TERMINAL_TOOLS: tuple[tuple[str, type[BaseModel], str], ...] = (
-    (HUNT_COMPLETE, HuntComplete, "End the hunt. `catch` is the list of postings worth a verdict."),
-    (NEEDS_HELP, NeedsHelp, "End the hunt and hand off to a human — Rex is stuck."),
-)
-
 
 def _strip_titles(schema: Any) -> Any:
     """Recursively drop `title` keys from a JSON schema. Pydantic's `model_json_schema()` emits a
@@ -763,7 +753,7 @@ def build_tools(registry: ToolRegistry) -> list[dict[str, Any]]:
                 if key != "description"
             },
         }
-        for name, model, description in _TERMINAL_TOOLS
+        for name, model, description in decisions.TERMINAL_TOOLS
     )
     return tools
 

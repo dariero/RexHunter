@@ -26,7 +26,7 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, db, hunt_smoke, loop, stub
+from rexhunter import brain, db, decisions, hunt_smoke, loop, stub
 from rexhunter.board.catalogue import EVAL_BOARDS, EVAL_CATALOGUE, GYM_BOARDS, GYM_CATALOGUE
 from rexhunter.board.client import BoardClient
 from rexhunter.board.gym import build_gym
@@ -215,7 +215,7 @@ async def test_the_plain_turn_carries_the_cache_counts(
     )
 
 
-async def _plain_turn(mock_anthropic: MockAnthropic, usage: dict[str, Any]) -> loop.Decision:
+async def _plain_turn(mock_anthropic: MockAnthropic, usage: dict[str, Any]) -> decisions.Decision:
     sent: list[httpx2.Request] = []
     async with mock_anthropic(
         _serving([_plain([NEEDS_HELP], usage=usage)], sent), api_key=DUMMY_KEY

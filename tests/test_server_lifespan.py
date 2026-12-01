@@ -22,8 +22,8 @@ import aiosqlite
 import pytest
 
 from rexhunter import db, server, stub
+from rexhunter.decisions import Brain, Decision, HuntComplete, ToolCallDecision
 from rexhunter.events import ToolCallEvent, ToolResultEvent
-from rexhunter.loop import Brain, Decision, HuntComplete, ToolCallDecision
 from rexhunter.tools import ToolRegistry
 from rexhunter.verdicts import Drafter
 

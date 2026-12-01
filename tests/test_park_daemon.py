@@ -28,7 +28,8 @@ from rexhunter.board.catalogue import GYM_BOARDS, GYM_CATALOGUE
 from rexhunter.board.client import BoardClient
 from rexhunter.board.gym import build_gym
 from rexhunter.board.tools import build_registry
-from rexhunter.loop import Brain, Context, Decision, ThinkingSink, ToolCallDecision, run_hunt
+from rexhunter.decisions import Brain, Context, Decision, ThinkingSink, ToolCallDecision
+from rexhunter.loop import run_hunt
 from rexhunter.parking import Parking
 from rexhunter.tools import ToolRegistry
 

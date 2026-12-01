@@ -24,8 +24,8 @@ import aiosqlite
 import pytest
 
 from rexhunter import db
+from rexhunter.decisions import Brain, Decision, HuntComplete, ToolCallDecision
 from rexhunter.events import SniffEvent, TrajectoryEvent
-from rexhunter.loop import Brain, Decision, HuntComplete, ToolCallDecision
 from rexhunter.scheduler import run_hunts
 from rexhunter.tools import ToolRegistry
 

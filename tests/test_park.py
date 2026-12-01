@@ -34,8 +34,7 @@ from rexhunter.board.catalogue import GYM_BOARDS, GYM_CATALOGUE
 from rexhunter.board.client import BoardClient
 from rexhunter.board.gym import GymBoard, GymPosting, HazardPlan, build_gym
 from rexhunter.board.tools import build_registry, gym_seed
-from rexhunter.errors import DriftError, FatalToolError
-from rexhunter.loop import (
+from rexhunter.decisions import (
     Brain,
     Context,
     Decision,
@@ -43,9 +42,9 @@ from rexhunter.loop import (
     NeedsHelp,
     ThinkingSink,
     ToolCallDecision,
-    classify,
-    run_hunt,
 )
+from rexhunter.errors import DriftError, FatalToolError
+from rexhunter.loop import classify, run_hunt
 from rexhunter.parking import Parking
 from rexhunter.scheduler import run_hunts
 from rexhunter.tools import ToolRegistry

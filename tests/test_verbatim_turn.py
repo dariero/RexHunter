@@ -23,6 +23,7 @@ import httpx2
 import pytest
 
 from rexhunter import brain, db
+from rexhunter.decisions import ToolCallDecision
 from rexhunter.events import (
     ErrorEvent,
     ToolCallEvent,
@@ -30,7 +31,7 @@ from rexhunter.events import (
     TrajectoryEvent,
     decode_event,
 )
-from rexhunter.loop import ToolCallDecision, run_hunt
+from rexhunter.loop import run_hunt
 from rexhunter.tools import ToolFn, ToolRegistry
 
 MockAnthropic = Callable[..., anthropic.AsyncAnthropic]

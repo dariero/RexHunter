@@ -33,8 +33,8 @@ import pytest
 
 from rexhunter import brain, smoke
 from rexhunter.brain import SMOKE_MODEL, build_request_body, build_tools
+from rexhunter.decisions import Decision, ToolCallDecision
 from rexhunter.events import BrainParseError
-from rexhunter.loop import Decision, ToolCallDecision
 from rexhunter.stub import build_registry
 
 MockAnthropic = Callable[..., anthropic.AsyncAnthropic]

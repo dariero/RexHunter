@@ -5,8 +5,8 @@ import httpx2
 import pytest
 
 from rexhunter import brain, loop
+from rexhunter.decisions import Brain, Decision, ThinkingSink
 from rexhunter.events import TrajectoryEvent
-from rexhunter.loop import Brain, Decision, ThinkingSink
 
 type MockHandler = Callable[[httpx2.Request], httpx2.Response]
 type MockAnthropic = Callable[..., anthropic.AsyncAnthropic]

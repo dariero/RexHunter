@@ -22,9 +22,10 @@ import aiosqlite
 import pytest
 
 from rexhunter import db, server
+from rexhunter.decisions import Brain, Decision, HuntComplete, ToolCallDecision
 from rexhunter.events import PostingRef, SniffEvent
 from rexhunter.hub import Envelope, Hub
-from rexhunter.loop import Brain, Decision, HuntComplete, ToolCallDecision, run_hunt
+from rexhunter.loop import run_hunt
 from rexhunter.tools import ToolRegistry
 
 pytestmark = pytest.mark.anyio

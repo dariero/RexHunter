@@ -34,7 +34,7 @@ from anthropic import AsyncAPIResponse
 from anthropic.types import Message
 
 from rexhunter import brain
-from rexhunter.loop import Decision, ToolCallDecision
+from rexhunter.decisions import Decision, ToolCallDecision
 from rexhunter.stub import build_registry
 
 SMOKE_MAX_TOKENS = 4096  # generous so adaptive-thinking tokens don't starve the tool_use block

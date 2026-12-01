@@ -38,8 +38,8 @@ from rexhunter.brain import (
     build_tools,
     parse_decision,
 )
+from rexhunter.decisions import HuntComplete, NeedsHelp, ToolCallDecision
 from rexhunter.events import BrainParseError, PostingRef
-from rexhunter.loop import HuntComplete, NeedsHelp, ToolCallDecision
 from rexhunter.tools import ToolRegistry
 
 pytestmark = pytest.mark.anyio

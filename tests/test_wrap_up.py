@@ -22,6 +22,14 @@ import httpx2
 import pytest
 
 from rexhunter import brain, db, eval_wave, scheduler, server, view
+from rexhunter.decisions import (
+    Brain,
+    Context,
+    Decision,
+    HuntComplete,
+    ThinkingSink,
+    ToolCallDecision,
+)
 from rexhunter.events import (
     PostingRef,
     SniffEvent,
@@ -31,16 +39,7 @@ from rexhunter.events import (
     UsageEvent,
     WrapUpNoticeEvent,
 )
-from rexhunter.loop import (
-    WRAP_UP_TEXT,
-    Brain,
-    Context,
-    Decision,
-    HuntComplete,
-    ThinkingSink,
-    ToolCallDecision,
-    run_hunt,
-)
+from rexhunter.loop import WRAP_UP_TEXT, run_hunt
 from rexhunter.tools import ToolRegistry
 
 pytestmark = pytest.mark.anyio

@@ -32,6 +32,7 @@ import pytest
 from pydantic import ValidationError
 
 from rexhunter import brain, cost, db, hunt_smoke, stub
+from rexhunter.decisions import Context, Decision, ThinkingSink
 from rexhunter.errors import BrainCallError
 from rexhunter.events import (
     BrainParseError,
@@ -40,7 +41,7 @@ from rexhunter.events import (
     ToolResultEvent,
     UsageEvent,
 )
-from rexhunter.loop import Context, Decision, ThinkingSink, classify, run_hunt
+from rexhunter.loop import classify, run_hunt
 from rexhunter.tools import ToolRegistry
 
 pytestmark = pytest.mark.anyio

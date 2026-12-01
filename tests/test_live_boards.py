@@ -18,9 +18,10 @@ from rexhunter import db
 from rexhunter.board import Board
 from rexhunter.board.live import LIVE_HOSTS, live_client, load_live_boards
 from rexhunter.board.tools import build_registry
+from rexhunter.decisions import Brain, Decision, ToolCallDecision
 from rexhunter.errors import FatalToolError
 from rexhunter.events import ErrorEvent
-from rexhunter.loop import Brain, Decision, ToolCallDecision, run_hunt
+from rexhunter.loop import run_hunt
 
 pytestmark = pytest.mark.anyio
 

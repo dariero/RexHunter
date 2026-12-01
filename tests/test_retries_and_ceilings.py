@@ -45,9 +45,7 @@ import httpx2
 import pytest
 
 from rexhunter import brain, cost, db, loop, scheduler
-from rexhunter.errors import RetryableToolError
-from rexhunter.events import BrainExchangeEvent, ErrorEvent, TrajectoryEvent, UsageEvent
-from rexhunter.loop import (
+from rexhunter.decisions import (
     Brain,
     Context,
     Decision,
@@ -55,8 +53,10 @@ from rexhunter.loop import (
     NeedsHelp,
     ThinkingSink,
     ToolCallDecision,
-    run_hunt,
 )
+from rexhunter.errors import RetryableToolError
+from rexhunter.events import BrainExchangeEvent, ErrorEvent, TrajectoryEvent, UsageEvent
+from rexhunter.loop import run_hunt
 from rexhunter.tools import ToolRegistry
 
 pytestmark = pytest.mark.anyio

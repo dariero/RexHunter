@@ -22,8 +22,9 @@ import httpx2
 import pytest
 
 from rexhunter import brain, db, errors, loop
+from rexhunter.decisions import Brain, Decision, HuntComplete, ToolCallDecision
 from rexhunter.events import ErrorEvent, ToolResultEvent, TrajectoryEvent
-from rexhunter.loop import Brain, Decision, HuntComplete, ToolCallDecision, run_hunt
+from rexhunter.loop import run_hunt
 from rexhunter.tools import ToolFn, ToolRegistry
 
 pytestmark = pytest.mark.anyio

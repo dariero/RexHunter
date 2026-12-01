@@ -25,7 +25,7 @@ from typing import Any
 import pytest
 
 from rexhunter import brain
-from rexhunter.loop import ToolCallDecision
+from rexhunter.decisions import ToolCallDecision
 
 FIXTURE = (
     Path(__file__).parent

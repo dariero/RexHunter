@@ -26,10 +26,7 @@ from rexhunter.board.catalogue import GYM_BOARDS, GYM_CATALOGUE
 from rexhunter.board.client import BoardClient
 from rexhunter.board.gym import Drift, GymBoard, GymPosting, HazardPlan, build_gym
 from rexhunter.board.tools import UNREADABLE, build_registry
-from rexhunter.events import ErrorEvent, PreyCapturedEvent, ToolResultEvent
-from rexhunter.loop import (
-    BACKOFF_BASE_S,
-    RETRY_AFTER_CAP_S,
+from rexhunter.decisions import (
     Brain,
     Context,
     Decision,
@@ -37,8 +34,9 @@ from rexhunter.loop import (
     NeedsHelp,
     ThinkingSink,
     ToolCallDecision,
-    run_hunt,
 )
+from rexhunter.events import ErrorEvent, PreyCapturedEvent, ToolResultEvent
+from rexhunter.loop import BACKOFF_BASE_S, RETRY_AFTER_CAP_S, run_hunt
 from rexhunter.tools import ToolRegistry
 
 pytestmark = pytest.mark.anyio

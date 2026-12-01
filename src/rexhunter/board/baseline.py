@@ -12,8 +12,15 @@ from collections.abc import Callable, Mapping
 
 from rexhunter.board import Board
 from rexhunter.board.adapters import ADAPTERS, body_text
+from rexhunter.decisions import (
+    Brain,
+    Context,
+    Decision,
+    HuntComplete,
+    ThinkingSink,
+    ToolCallDecision,
+)
 from rexhunter.events import PostingRef, ToolResultEvent
-from rexhunter.loop import Brain, Context, Decision, HuntComplete, ThinkingSink, ToolCallDecision
 
 # "AI" as a whole word, in capitals: "AI Engineer" and "Applied AI" match, "Air", "Email" and
 # "Domain" do not. "machine learning" in any case.

@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from rexhunter import db, scheduler
-from rexhunter.loop import Brain, Context, Decision, HuntComplete, ThinkingSink
+from rexhunter.decisions import Brain, Context, Decision, HuntComplete, ThinkingSink
 from rexhunter.tools import ToolRegistry
 
 pytestmark = pytest.mark.anyio

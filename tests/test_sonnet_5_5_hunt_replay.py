@@ -30,6 +30,7 @@ import httpx2
 import pytest
 
 from rexhunter import brain, cost, db, hunt_smoke, stub
+from rexhunter.decisions import NeedsHelp, ToolCallDecision
 from rexhunter.events import (
     BrainExchangeEvent,
     ToolCallEvent,
@@ -37,7 +38,7 @@ from rexhunter.events import (
     TrajectoryEvent,
     UsageEvent,
 )
-from rexhunter.loop import NeedsHelp, ToolCallDecision, run_hunt
+from rexhunter.loop import run_hunt
 from rexhunter.tools import ToolRegistry
 
 pytestmark = pytest.mark.anyio
