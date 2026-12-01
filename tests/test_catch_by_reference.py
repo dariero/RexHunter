@@ -25,8 +25,9 @@ import pytest
 from pydantic import ValidationError
 
 from rexhunter import brain, db, events, server, stub, verdicts, view, viewstate
+from rexhunter.decisions import Brain, Decision, HuntComplete, ToolCallDecision
 from rexhunter.events import ErrorEvent, PreyCapturedEvent, ToolCallEvent, Verdict
-from rexhunter.loop import Brain, Decision, HuntComplete, ToolCallDecision, run_hunt
+from rexhunter.loop import run_hunt
 from rexhunter.tools import ToolRegistry
 
 pytestmark = pytest.mark.anyio

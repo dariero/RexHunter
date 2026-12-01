@@ -29,6 +29,7 @@ import httpx2
 import pytest
 
 from rexhunter import brain, db, hunt_smoke, hunt_smoke_thinking, server, view, viewstate
+from rexhunter.decisions import Context, Decision, NeedsHelp, ThinkingSink, ToolCallDecision
 from rexhunter.events import (
     BrainExchangeEvent,
     ErrorEvent,
@@ -36,7 +37,7 @@ from rexhunter.events import (
     ToolCallEvent,
     TrajectoryEvent,
 )
-from rexhunter.loop import Context, Decision, NeedsHelp, ThinkingSink, ToolCallDecision, run_hunt
+from rexhunter.loop import run_hunt
 from rexhunter.tools import ToolRegistry
 
 pytestmark = pytest.mark.anyio

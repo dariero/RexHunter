@@ -16,8 +16,8 @@ from pydantic import BaseModel, Field, ValidationError
 from rexhunter.board import MAX_PAGES, Board
 from rexhunter.board.adapters import ADAPTERS, body_text
 from rexhunter.board.client import BoardClient
+from rexhunter.errors import DriftError, FatalToolError
 from rexhunter.events import PostingRef
-from rexhunter.loop import DriftError, FatalToolError
 from rexhunter.tools import ToolRegistry
 
 # What a view shows for stored bytes it cannot parse. Unreachable for a result this code wrote,

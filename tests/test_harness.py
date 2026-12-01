@@ -18,7 +18,8 @@ import time
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from rexhunter.loop import RetryableToolError, classify, execute_once
+from rexhunter.errors import RetryableToolError
+from rexhunter.loop import classify, execute_once
 
 
 @pytest.mark.parametrize(

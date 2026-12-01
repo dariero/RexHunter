@@ -25,6 +25,7 @@ import pytest
 
 from rexhunter import db
 from rexhunter.brain import parse_decision
+from rexhunter.decisions import HuntComplete, NeedsHelp, ToolCallDecision
 from rexhunter.events import (
     BrainParseError,
     ErrorEvent,
@@ -32,7 +33,7 @@ from rexhunter.events import (
     ToolCallEvent,
     ToolResultEvent,
 )
-from rexhunter.loop import HuntComplete, NeedsHelp, ToolCallDecision, run_hunt
+from rexhunter.loop import run_hunt
 from rexhunter.tools import ToolRegistry
 
 pytestmark = pytest.mark.anyio

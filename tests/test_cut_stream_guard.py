@@ -35,6 +35,7 @@ import httpx2
 import pytest
 
 from rexhunter import brain, db, hunt_smoke_thinking
+from rexhunter.errors import BrainCallError
 from rexhunter.events import (
     ErrorEvent,
     PreyCapturedEvent,
@@ -43,7 +44,7 @@ from rexhunter.events import (
     ToolResultEvent,
     TrajectoryEvent,
 )
-from rexhunter.loop import BrainCallError, run_hunt
+from rexhunter.loop import run_hunt
 from rexhunter.tools import ToolRegistry
 
 pytestmark = pytest.mark.anyio

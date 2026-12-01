@@ -29,7 +29,7 @@ import aiosqlite
 import anthropic
 import httpx2
 
-from rexhunter import brain, cost, db, stub
+from rexhunter import brain, cost, db, stub, wiring
 from rexhunter.loop import run_hunt
 from rexhunter.tools import ToolRegistry
 
@@ -330,7 +330,7 @@ async def run_live_hunt(api_key: str) -> None:
 def run_main(*, preflight: Preflight, run_live: Callable[[str], Awaitable[object]]) -> None:
     """The entrypoint both gated hunts share: the paid-entry gate, then the free pre-flight alone
     on `--count-only`, else `run_live`."""
-    api_key, count_only = brain.paid_entry(before="the pre-flight or hunt", paid="hunt")
+    api_key, count_only = wiring.paid_entry(before="the pre-flight or hunt", paid="hunt")
 
     async def _go() -> None:
         if count_only:

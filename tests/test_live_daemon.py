@@ -22,7 +22,7 @@ from rexhunter import brain, db, server, stub
 from rexhunter.board import Board, live
 from rexhunter.board.catalogue import EVAL_BOARDS, GYM_BOARDS
 from rexhunter.board.client import BoardClient
-from rexhunter.loop import FatalToolError
+from rexhunter.errors import FatalToolError
 from rexhunter.tools import ToolRegistry
 
 pytestmark = pytest.mark.anyio

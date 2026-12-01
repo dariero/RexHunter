@@ -17,8 +17,9 @@ import aiosqlite
 import pytest
 
 from rexhunter import db, verdicts
+from rexhunter.decisions import Brain, Decision, HuntComplete, ToolCallDecision
 from rexhunter.events import PostingRef, PreyCapturedEvent, Verdict
-from rexhunter.loop import Brain, Decision, HuntComplete, ToolCallDecision, run_hunt
+from rexhunter.loop import run_hunt
 from rexhunter.tools import ToolRegistry
 
 pytestmark = pytest.mark.anyio

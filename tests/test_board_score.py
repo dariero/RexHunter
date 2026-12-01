@@ -25,8 +25,9 @@ from rexhunter.board.catalogue import EVAL_BOARDS, EVAL_CATALOGUE, GYM_BOARDS, G
 from rexhunter.board.client import BoardClient
 from rexhunter.board.gym import build_gym
 from rexhunter.board.tools import GYM_SYSTEM_PROMPT, build_registry, gym_seed
+from rexhunter.decisions import Brain, Decision, HuntComplete, ToolCallDecision
 from rexhunter.events import PostingRef, ToolResultEvent
-from rexhunter.loop import Brain, Decision, HuntComplete, ToolCallDecision, run_hunt
+from rexhunter.loop import run_hunt
 
 pytestmark = pytest.mark.anyio
 

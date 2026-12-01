@@ -20,7 +20,7 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, db, scheduler
+from rexhunter import brain, db, scheduler, wiring
 from rexhunter.board.score import RunScore, score_log
 from rexhunter.board.tools import GYM_SYSTEM_PROMPT, gym_seed
 
@@ -243,9 +243,9 @@ def test_the_baseline_wave_builds_no_client(
     path = tmp_path / "wave.db"
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("REXHUNTER_BRAIN", raising=False)
-    monkeypatch.setattr(brain, "paid_entry", _reached)
+    monkeypatch.setattr(wiring, "paid_entry", _reached)
     monkeypatch.setattr(brain, "anthropic_client", _reached)
-    monkeypatch.setattr(brain, "select_brain_for", _reached)
+    monkeypatch.setattr(wiring, "select_brain_for", _reached)
     monkeypatch.setattr(anthropic, "AsyncAnthropic", _reached)
 
     _wave(monkeypatch, "--db", str(path), "--baseline")

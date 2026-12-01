@@ -35,7 +35,8 @@ from pathlib import Path
 import aiosqlite
 
 from rexhunter import cost, db
-from rexhunter.loop import COST_CEILING_USD, Brain, NotifyFn, run_hunt
+from rexhunter.decisions import Brain
+from rexhunter.loop import COST_CEILING_USD, NotifyFn, run_hunt
 from rexhunter.parking import Parking
 from rexhunter.tools import ToolRegistry
 

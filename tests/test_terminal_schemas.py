@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 from pydantic import BaseModel, Field
 
-from rexhunter import brain, stub
+from rexhunter import brain, decisions, stub
 
 
 def _tools() -> dict[str, dict[str, Any]]:
@@ -77,7 +77,7 @@ def test_a_terminal_field_description_stays(monkeypatch: pytest.MonkeyPatch) -> 
     # A stand-in with both a class docstring and a field description shows that only the class
     # docstring leaves the schema.
     monkeypatch.setattr(
-        brain, "_TERMINAL_TOOLS", (("hunt_complete", _Documented, "End the hunt."),)
+        decisions, "TERMINAL_TOOLS", (("hunt_complete", _Documented, "End the hunt."),)
     )
     schema = _tools()["hunt_complete"]["input_schema"]
     assert "description" not in schema

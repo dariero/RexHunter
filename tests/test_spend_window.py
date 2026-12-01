@@ -16,8 +16,8 @@ import aiosqlite
 import pytest
 
 from rexhunter import db, eval_wave, scheduler, server, viewstate
+from rexhunter.decisions import Brain, Context, Decision, HuntComplete, ThinkingSink
 from rexhunter.events import TrajectoryEvent, UsageEvent
-from rexhunter.loop import Brain, Context, Decision, HuntComplete, ThinkingSink
 from rexhunter.tools import ToolRegistry
 
 pytestmark = pytest.mark.anyio

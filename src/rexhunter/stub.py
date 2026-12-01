@@ -29,7 +29,14 @@ from rexhunter.board import tools as board_tools
 from rexhunter.board.baseline import baseline_brain_for
 from rexhunter.board.catalogue import GYM_BOARDS
 from rexhunter.board.client import BoardClient
-from rexhunter.loop import Brain, Context, Decision, HuntComplete, ThinkingSink, ToolCallDecision
+from rexhunter.decisions import (
+    Brain,
+    Context,
+    Decision,
+    HuntComplete,
+    ThinkingSink,
+    ToolCallDecision,
+)
 from rexhunter.tools import ToolRegistry
 from rexhunter.verdicts import Drafter
 

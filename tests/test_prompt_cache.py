@@ -5,7 +5,7 @@ A response counts the tokens written to and read from the prompt cache apart fro
 check it gives the other two counts, and a null or absent cache count reads 0; the UsageEvent the
 loop stores carries them.
 
-The live brain (`brain.select_brain_for`'s live branch: the daemon and `eval_wave`'s live wave)
+The live brain (`wiring.select_brain_for`'s live branch: the daemon and `eval_wave`'s live wave)
 asks for automatic caching with a top-level `cache_control`, and the wave's count pre-flight counts
 that same first body. Every other path sends the bytes it sent before: the wire check's bodies 1 to
 9, pinned here by digest.
@@ -26,7 +26,7 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, db, hunt_smoke, loop, stub
+from rexhunter import brain, db, decisions, hunt_smoke, loop, stub, wiring
 from rexhunter.board.catalogue import EVAL_BOARDS, EVAL_CATALOGUE, GYM_BOARDS, GYM_CATALOGUE
 from rexhunter.board.client import BoardClient
 from rexhunter.board.gym import build_gym
@@ -215,7 +215,7 @@ async def test_the_plain_turn_carries_the_cache_counts(
     )
 
 
-async def _plain_turn(mock_anthropic: MockAnthropic, usage: dict[str, Any]) -> loop.Decision:
+async def _plain_turn(mock_anthropic: MockAnthropic, usage: dict[str, Any]) -> decisions.Decision:
     sent: list[httpx2.Request] = []
     async with mock_anthropic(
         _serving([_plain([NEEDS_HELP], usage=usage)], sent), api_key=DUMMY_KEY
@@ -270,7 +270,7 @@ async def test_the_live_brain_asks_for_caching(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setenv("ANTHROPIC_API_KEY", DUMMY_KEY)
     monkeypatch.setattr(brain, "anthropic_client", offline)
     async with _gym() as (daemon_registry, _wave_registry):
-        brain_for, client = brain.select_brain_for(
+        brain_for, client = wiring.select_brain_for(
             daemon_registry, default=stub.stub_brain_for, system=GYM_SYSTEM_PROMPT, seed=gym_seed
         )
         assert client is not None
@@ -461,7 +461,7 @@ async def _drift_hunt(
             parked.set()
 
     async with _gym() as (daemon_registry, _wave_registry):
-        brain_for, client = brain.select_brain_for(
+        brain_for, client = wiring.select_brain_for(
             daemon_registry, default=stub.stub_brain_for, system=GYM_SYSTEM_PROMPT, seed=gym_seed
         )
         assert client is not None

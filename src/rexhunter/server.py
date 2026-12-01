@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from rexhunter import brain, db, render, scheduler, stub, verdicts, viewstate
+from rexhunter import brain, db, render, scheduler, stub, verdicts, viewstate, wiring
 from rexhunter.board import live
 from rexhunter.board.catalogue import GYM_CATALOGUE
 from rexhunter.board.client import BoardClient
@@ -103,7 +103,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         # gate patches, or `live_config`'s), while `live` swaps in the STREAMING/THINKING adapter
         # (Unit 3) with the gym prompt and seed (D9), so Rex's reasoning relays to /events.
         # `client` is the paid client's handle (None on stub); we own its close on shutdown.
-        brain_for, client = brain.select_brain_for(
+        brain_for, client = wiring.select_brain_for(
             registry, default=stub_brain_for, system=GYM_SYSTEM_PROMPT, seed=gym_seed
         )
     except BaseException:

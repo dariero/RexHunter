@@ -1602,3 +1602,53 @@ prompt (`HUNT_SYSTEM_PROMPT`), the description of `hunt_complete`'s catch and th
 "worth a verdict". No test pins the wrap-up notice's text, so a change to it would pass the suite
 (P52B-MP7 survives). 1004 tests pass at `1118fe3` (1003 at `ca69d66`), with 0 warnings. No subagent,
 workflow or advisor call. *Next: Darie's paid green wave on the gym, then a live round.*
+
+**▶ S1 · contracts out of the loop – ✅ done on branch `s1-contracts` (`89de706`, 2026-12-01), PR
+#39.** The first slice of the stabilisation roadmap Darie approved on 1 Dec 2026, 13:32 AEDT (`S1`,
+`S2`, `P4.2`, `S3`, `P4.3`, `P5.3`, `P5.4`, and S1's two forks, S1-I I-a and S1-W W-a), after her go
+of 13:12 AEDT for architecture work "to bring the code to a stable state". A pure move: no
+behaviour, request byte, header, prompt, tool description, `WRAP_UP_TEXT`, board, spend constant,
+event, table or dependency changed, and no ADR edit. rex-orchestrator settled the test edits, the
+three edits outside the move's named kinds and the DEFAULTs on 1 Dec under Darie's delegation.
+**Why:** the board adapters and the provider adapter imported the 887-line loop.py to name an error
+or a decision type, so a change to the engine's imports reached all of them; brain.py picked the
+stub by default, and the stub pulls in the board package, so composition sat inside the provider
+adapter; and `hunt_complete` was described in two modules. **What moved**, each object byte for byte
+(checked by program against its old lines): `ToolError`, `RetryableToolError`, `FatalToolError`,
+`DriftError` and `BrainCallError`, with `parse_retry_after`, from loop.py to errors.py (`6bc31b4`);
+`ToolCallDecision`, `HuntComplete`, `NeedsHelp`, `Decision`, `Context`, `ThinkingSink` and `Brain`
+from loop.py, and `HUNT_COMPLETE`, `NEEDS_HELP` and the terminal tool table, now `TERMINAL_TOOLS`,
+from brain.py, to decisions.py (`9382b40`); `paid_entry` and `select_brain_for` from brain.py to
+wiring.py (`b92b4be`), which reaches every name of the adapter's through the module
+(`brain.anthropic_client`), so a test's patch on `brain` still lands and no real client is built.
+brain.py's `_seed_directive` is renamed `seed_directive`, the name only, since wiring.py now names
+it. `classify`, the retry policy, `NotifyFn` and `WRAP_UP_TEXT` stay in loop.py. Every importer,
+tests included, names a moved object by its new module (S1-I I-a), and `build_tools` reads
+`decisions.TERMINAL_TOOLS`, the global a test patches. No board module and not brain.py imports
+loop.py, and brain.py no longer imports the stub. loop.py goes from 887 to 724 lines and brain.py
+from 1,371 to 1,296. **Wire:** bodies 1 to 15 and their headers byte-identical to `84b5eef`'s after
+every commit (every request of the full suite, compared per test); the five recorded-run replays
+pass, and so do their files as at `84b5eef`, unedited. **Tests** (`89de706`):
+tests/test_architecture.py reads each module's imports from its source with `ast`, an import inside
+a function and a lazy one included, and pins three rules: `events`, `errors`, `decisions` and
+`parking` import nothing of Rex's but `events`; no board module and not brain.py imports `loop`,
+`scheduler`, `stub`, `server` or `wiring`; `loop` imports none of `brain`, `board`, `server`,
+`stub`, `wiring` or `scheduler`. On `84b5eef` 6 of its 15 cases are red.
+`test_the_wrap_up_notice_keeps_darie_s_text` (tests/test_wrap_up.py) pins `WRAP_UP_TEXT` to Darie's
+text of 27 Nov, so a change to the notice, P52B-MP7, is now red. Test edits: import lines, the
+attribute uses of a moved name, three patch targets, and S1-PP1, a local renamed at
+tests/test_tool_seams.py:227 so that it no longer shadows the `errors` module. Mutants, each on its
+own `git archive` copy of `89de706`: S1-MP1 to S1-MP14 red (S1-MP1, `FatalToolError` imported from
+loop.py, stops collection; S1-MP2 to MP4, MP8 and MP11 to MP14, each an import across a layer, turn
+the architecture test red, MP13 a lazy one and MP14 one inside a function; S1-MP5, the notice's text
+changed, the wrap-up pin; S1-MP6, `DriftError.__repr__` removed, four park and replay tests; S1-MP7,
+`hunt_complete`'s description changed, 19 body and schema pins; S1-MP9, the table read by name, the
+terminal-schema test; S1-MP10, the local `errors` back, three cases of the tool-seams test), and
+S1-MP15, an eager stub import in wiring.py, survives. **Still open:** `from rexhunter.loop import
+NeedsHelp` still resolves, because loop.py imports the names it uses, and only a grep stops a new
+such import outside the board modules and brain.py (S1-F1, left as it is); nothing pins the lazy
+stub import in wiring.py, and every importer of wiring.py imports the stub itself today (S1-F4);
+four texts still name an old home (brain.py:739 and tests/test_terminal_schemas.py:5, "readers of
+loop.py"; loop.py:5-6; hunt_smoke.py:63-64), open for the planner. 1020 tests pass at `89de706`
+(1004 at `84b5eef`), with 0 warnings. No subagent, workflow or advisor call. *Next: `S2 · Brain
+split`.*

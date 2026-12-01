@@ -527,7 +527,7 @@ async def _replay(run: Run, db_path: Path, mock_anthropic: MockAnthropic) -> Rep
     board_client = BoardClient(httpx2.ASGITransport(app=build_gym(GYM_CATALOGUE)))
     async with board_client, mock_anthropic(handler, api_key="replay") as client:
         registry = build_registry(board_client, GYM_BOARDS)
-        # The daemon's live brain on the gym (`brain.select_brain_for` with the gym prompt and
+        # The daemon's live brain on the gym (`wiring.select_brain_for` with the gym prompt and
         # seed), on the recorded model.
         brain_for = brain.adapter_brain_for(
             client=client,
