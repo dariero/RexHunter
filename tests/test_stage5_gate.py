@@ -1,7 +1,7 @@
 """Stage 5 gate — ADR definition-of-done #5 (the edge boundary, offline).
 
-`P5` Unit 1 is `brain.py`'s `parse_decision`: raw provider bytes cross ONE Pydantic boundary
-(invariant 3 — LLM output is untrusted input, same suspicion as scraped HTML) and become a
+`P5` Unit 1 is `brain/boundary.py`'s `parse_decision`: raw provider bytes cross ONE Pydantic
+boundary (invariant 3 — LLM output is untrusted input, same suspicion as scraped HTML) and become a
 typed `Decision`. There is no vendor SDK, no network, no paid call anywhere in this slice.
 
 Four assertions, mapping 1:1 to DoD #5:

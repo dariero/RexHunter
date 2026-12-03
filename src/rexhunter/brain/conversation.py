@@ -83,9 +83,9 @@ def build_tools(registry: ToolRegistry) -> list[dict[str, Any]]:
         }
         for tool in registry.registered()
     ]
-    # A terminal model's class docstring is written for readers of loop.py, and pydantic puts it at
-    # the schema's top level, where the model would read it on every request. It is dropped here:
-    # the tool-level description is the text meant for the model, and field descriptions stay.
+    # A terminal model's class docstring is written for readers of decisions.py, and pydantic puts
+    # it at the schema's top level, where the model would read it on every request. It is dropped
+    # here: the tool-level description is the text meant for the model, and field descriptions stay.
     tools.extend(
         {
             "name": name,

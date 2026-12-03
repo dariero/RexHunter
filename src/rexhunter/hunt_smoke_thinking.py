@@ -33,7 +33,7 @@ from rexhunter.brain import presets, sse
 from rexhunter.tools import ToolRegistry
 
 TERRITORY = "mock-gym"
-# One definition, no drift: the thinking-on shape lives in brain.py (the "one request shape"
+# One definition, no drift: the thinking-on shape lives in brain/presets.py (the "one request shape"
 # discipline) — the daemon's `select_brain_for(live)` reads the SAME constants, so this gated
 # entrypoint and the daemon stream through the identical brain.
 HUNT_MAX_TOKENS = (

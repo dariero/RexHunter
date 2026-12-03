@@ -3,9 +3,9 @@
 `conversation.build_tools` derives the `hunt_complete` and `needs_help` input schemas from the
 HuntComplete and NeedsHelp models (`model_json_schema()`), and pydantic puts a model's class
 docstring at the schema's top level as `description`. Those docstrings are notes for readers of
-loop.py, about where the outcome lives and which slice built what, and every request used to show
-them to the model. The tool-level description is the text meant for the model, and it stays, as do
-the properties and any field description.
+decisions.py, about where the outcome lives and which slice built what, and every request used to
+show them to the model. The tool-level description is the text meant for the model, and it stays, as
+do the properties and any field description.
 """
 
 from typing import Any

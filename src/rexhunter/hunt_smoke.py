@@ -61,8 +61,8 @@ def _hunt_body(
     `system` and `seed` default to the sniff hunt's, as the adapter's do; a gym hunt passes the
     gym's (`board.tools`). `prompt_cache` adds the live brain's `presets.PROMPT_CACHE` (`P5.1`), so
     the wave's pre-flight counts the body the live wave sends; off, the body is the one before."""
-    # A seed of None leaves `project_messages` its own default, the sniff hunt's directive, which
-    # this module cannot name.
+    # A seed of None leaves `project_messages` its own default, the sniff hunt's directive
+    # (`conversation.seed_directive`).
     messages = (
         conversation.project_messages(territory, [])
         if seed is None

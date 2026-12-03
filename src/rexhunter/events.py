@@ -168,7 +168,8 @@ class UsageEvent(_Event):
     """Per-brain-call token accounting (ADR pillar 5, `P5`). Run-scoped telemetry (invariant 7)
     the cost breaker folds into a running spend (invariant 5 — cost is DERIVED from these, never a
     stored counter). NOT part of the messages projection: it is cost metadata, not conversation, so
-    the projection (brain.py) skips it. `model` names the priced model; the fold lives in cost.py.
+    the projection (brain/conversation.py) skips it. `model` names the priced model; the fold lives
+    in cost.py.
     """
 
     type: Literal["usage"] = "usage"

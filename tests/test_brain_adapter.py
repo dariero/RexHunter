@@ -1,11 +1,11 @@
 """P5 · Unit 2a — the provider adapter (offline half).
 
-The adapter (`brain.py`: `adapter_brain_for`) is a provider-agnostic `Brain` over the Anthropic SDK
-in raw mode (W2.0; plain httpx before): it builds an Anthropic Messages-API request, sends it
-through an INJECTED client, and feeds the raw response bytes straight into `parse_decision` (one
-boundary, invariant 3). Every test injects an httpx2 `MockTransport` through the `mock_anthropic`
-fixture, so nothing touches the network and nothing spends: this unit is the offline half; the paid
-smoke call is Unit 2b.
+The adapter (`brain/adapter.py`: `adapter_brain_for`) is a provider-agnostic `Brain` over the
+Anthropic SDK in raw mode (W2.0; plain httpx before): it builds an Anthropic Messages-API request,
+sends it through an INJECTED client, and feeds the raw response bytes straight into `parse_decision`
+(one boundary, invariant 3). Every test injects an httpx2 `MockTransport` through the
+`mock_anthropic` fixture, so nothing touches the network and nothing spends: this unit is the
+offline half; the paid smoke call is Unit 2b.
 
 Coverage maps to the unit's contract:
   - the brain wraps `parse_decision` over the injected transport (tool_use → ToolCallDecision,
@@ -311,7 +311,8 @@ def test_the_trust_store_honours_ssl_cert_file_like_httpx(
 
 
 def test_only_brain_builds_a_network_transport() -> None:
-    # Every real transport in src/ comes from brain.py, so none can miss the certifi trust store.
+    # Every real transport in src/ comes from brain/provider.py, so none can miss the certifi trust
+    # store.
     src = Path(__file__).parents[1] / "src" / "rexhunter"
     hits = [
         path.name

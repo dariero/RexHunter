@@ -2,8 +2,8 @@
 
 The loop is the observability surface: because every state transition is code we own, emitting
 its trajectory event is one append at the site of the transition (invariant 1, write-ahead).
-Built on one file across two `P2.2` units - the error taxonomy + single-attempt execution
-wrapper (Unit C), then the decision union and the `run_hunt` loop that drives them (Unit D).
+Built in two `P2.2` units: the single-attempt execution wrapper (Unit C), then the `run_hunt` loop
+(Unit D). Their error taxonomy and decision union moved to errors.py and decisions.py.
 
 `run_hunt` is where ADR DoD #2 lives: a tool that raises, one that hangs past its timeout, and
 a brain naming an unknown tool each become typed events and a clean run outcome - never an

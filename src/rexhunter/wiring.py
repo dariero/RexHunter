@@ -4,8 +4,8 @@ first.
 `select_brain_for` picks the stub, the caller's default brain or the live adapter by
 `REXHUNTER_BRAIN`, and `paid_entry` asks for the key and the second opt-in. Composition sits here,
 apart from the provider adapter, so the adapter imports no stub. Every name of the adapter's is
-reached through the module (`provider.anthropic_client`, never a name imported from it), so a test
-that patches one on `brain` patches the one used here, and no real client is built.
+reached through its module (`provider.anthropic_client`, never a name imported from it), so a test
+that patches one on that module patches the one used here, and no real client is built.
 """
 
 import os
