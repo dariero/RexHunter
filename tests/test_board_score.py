@@ -17,7 +17,7 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, db
+from rexhunter import db
 from rexhunter.board import Board
 from rexhunter.board.adapters import ADAPTERS, body_text
 from rexhunter.board.baseline import baseline_brain_for
@@ -25,6 +25,7 @@ from rexhunter.board.catalogue import EVAL_BOARDS, EVAL_CATALOGUE, GYM_BOARDS, G
 from rexhunter.board.client import BoardClient
 from rexhunter.board.gym import build_gym
 from rexhunter.board.tools import GYM_SYSTEM_PROMPT, build_registry, gym_seed
+from rexhunter.brain import adapter, presets
 from rexhunter.decisions import Brain, Decision, HuntComplete, ToolCallDecision
 from rexhunter.events import PostingRef, ToolResultEvent
 from rexhunter.loop import run_hunt
@@ -91,12 +92,12 @@ async def _replay(conn: aiosqlite.Connection, territory: str, mock: MockAnthropi
     board_client = BoardClient(httpx2.ASGITransport(app=build_gym(GYM_CATALOGUE)))
     async with board_client, mock(handler, api_key="replay") as client:
         registry = build_registry(board_client, GYM_BOARDS)
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client,
             model="claude-sonnet-5-5",
             registry=registry,
-            max_tokens=brain.HUNT_MAX_TOKENS,
-            thinking=brain.HUNT_THINKING,
+            max_tokens=presets.HUNT_MAX_TOKENS,
+            thinking=presets.HUNT_THINKING,
             stream=True,
             system=GYM_SYSTEM_PROMPT,
             seed=gym_seed,

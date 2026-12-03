@@ -21,7 +21,7 @@ transport cut, retried within the budget like a reset mid-stream; a body that re
 Every stream here is built in the test, from literals or by cutting a read-only recorded Sonnet 5.5
 stream (`fixtures/hunt_54590aec…/call_02.json`) at a frame boundary; no file under tests/fixtures/
 is written.
-The request model is `brain.SMOKE_MODEL`. Zero network: a `MockTransport` answers every call.
+The request model is `presets.SMOKE_MODEL`. Zero network: a `MockTransport` answers every call.
 """
 
 import json
@@ -34,7 +34,8 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, db, hunt_smoke_thinking
+from rexhunter import db, hunt_smoke_thinking
+from rexhunter.brain import adapter, presets, provider, sse
 from rexhunter.errors import BrainCallError
 from rexhunter.events import (
     ErrorEvent,
@@ -132,11 +133,11 @@ async def _hunt(
     reg = ToolRegistry()
     reg.tool(sniff)
     async with mock_anthropic(handler, api_key="offline") as client:
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client,
-            model=brain.SMOKE_MODEL,
+            model=presets.SMOKE_MODEL,
             registry=reg,
-            thinking=brain.HUNT_THINKING if stream else None,
+            thinking=presets.HUNT_THINKING if stream else None,
             stream=stream,
         )
         conn = await db.connect(tmp_path / "rex.db")
@@ -174,7 +175,7 @@ def _plain(
             "id": "msg_w31",
             "type": "message",
             "role": "assistant",
-            "model": brain.SMOKE_MODEL,
+            "model": presets.SMOKE_MODEL,
             "stop_reason": stop_reason,
             "stop_sequence": None,
             "content": content,
@@ -202,7 +203,7 @@ def _stream(
             {
                 "type": "message_start",
                 "message": {
-                    "model": brain.SMOKE_MODEL,
+                    "model": presets.SMOKE_MODEL,
                     "content": [],
                     "usage": {"input_tokens": 100, "output_tokens": 1},
                 },
@@ -241,8 +242,8 @@ def _stream(
 
 def _assembled(raw: bytes) -> bytes:
     """The bytes the streaming path hands `parse_decision`: the stream folded by the assembler."""
-    assembler = brain.StreamAssembler()
-    for event in brain.iter_sse_events(raw):
+    assembler = sse.StreamAssembler()
+    for event in sse.iter_sse_events(raw):
         assembler.feed(event)
     return json.dumps(assembler.assembled()).encode()
 
@@ -500,7 +501,7 @@ async def test_the_thinking_harness_keeps_its_fixtures_when_a_tool_input_is_not_
     body = b"".join(_stream([SNIFF], stop_reason="max_tokens", partial_json=BAD_INPUT))
 
     def handler(request: httpx2.Request) -> httpx2.Response:
-        if str(request.url) == brain.COUNT_TOKENS_URL:
+        if str(request.url) == provider.COUNT_TOKENS_URL:
             return httpx2.Response(200, json={"input_tokens": 1})  # the free pre-flight
         return httpx2.Response(200, content=body)
 
@@ -652,7 +653,7 @@ async def test_a_conflict_error_frame_is_fatal(
 def test_the_error_type_table_has_the_rows_of_the_errors_page() -> None:
     # https://platform.claude.com/docs/en/api/errors ("HTTP errors"), read 15 Nov 2026, in the
     # page's order.
-    assert brain.STREAM_ERROR_STATUS == {
+    assert adapter.STREAM_ERROR_STATUS == {
         "invalid_request_error": 400,
         "authentication_error": 401,
         "billing_error": 402,
@@ -680,11 +681,11 @@ async def _the_brain_call_error(mock_anthropic: MockAnthropic, body: bytes) -> B
     reg = ToolRegistry()
     reg.tool(sniff)
     async with mock_anthropic(handler, api_key="offline") as client:
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client,
-            model=brain.SMOKE_MODEL,
+            model=presets.SMOKE_MODEL,
             registry=reg,
-            thinking=brain.HUNT_THINKING,
+            thinking=presets.HUNT_THINKING,
             stream=True,
         )
         with pytest.raises(BrainCallError) as raised:
@@ -790,7 +791,7 @@ async def test_the_thinking_harness_keeps_its_fixture_when_a_stream_carries_an_e
     body = _error_after_the_tool_use(_error_frame("invalid_request_error"))
 
     def handler(request: httpx2.Request) -> httpx2.Response:
-        if str(request.url) == brain.COUNT_TOKENS_URL:
+        if str(request.url) == provider.COUNT_TOKENS_URL:
             return httpx2.Response(200, json={"input_tokens": 1})  # the free pre-flight
         return httpx2.Response(200, content=body)
 
@@ -837,7 +838,7 @@ def test_the_assembler_keeps_the_first_error_frame() -> None:
     # The verdict and `raw_response` must come from the same frame: `_drive_stream` keeps the first
     # frame's bytes, so the assembler keeps the first frame too, even with Z-stop out of the way.
     first, second = _error_frame("overloaded_error"), _error_frame("api_error")
-    assembler = brain.StreamAssembler()
+    assembler = sse.StreamAssembler()
     assert assembler.feed(first) is None
     assert assembler.feed(second) is None
     assert assembler.error_frame == first

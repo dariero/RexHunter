@@ -4,8 +4,8 @@ first.
 `select_brain_for` picks the stub, the caller's default brain or the live adapter by
 `REXHUNTER_BRAIN`, and `paid_entry` asks for the key and the second opt-in. Composition sits here,
 apart from the provider adapter, so the adapter imports no stub. Every name of the adapter's is
-reached through the module (`brain.anthropic_client`, never a name imported from it), so a test
-that patches one on `brain` patches the one used here, and no real client is built.
+reached through its module (`provider.anthropic_client`, never a name imported from it), so a test
+that patches one on that module patches the one used here, and no real client is built.
 """
 
 import os
@@ -14,7 +14,7 @@ from collections.abc import Callable
 
 import anthropic
 
-from rexhunter import brain
+from rexhunter.brain import adapter, conversation, presets, provider
 from rexhunter.decisions import Brain
 from rexhunter.tools import ToolRegistry
 lazy from rexhunter import stub  # lazy: the stub path pulls in no adapter/client machinery
@@ -40,8 +40,8 @@ def select_brain_for(
     registry: ToolRegistry,
     *,
     default: Callable[[str], Brain] | None = None,
-    system: str = brain.HUNT_SYSTEM_PROMPT,
-    seed: Callable[[str], str] = brain.seed_directive,
+    system: str = presets.HUNT_SYSTEM_PROMPT,
+    seed: Callable[[str], str] = conversation.seed_directive,
 ) -> tuple[Callable[[str], Brain], anthropic.AsyncAnthropic | None]:
     """The autonomous-spender containment (P5 Unit 2c): the daemon's `brain_for`, selected by the
     `REXHUNTER_BRAIN` env var. Default `"stub"` returns a no-spend brain and no client — a default
@@ -66,13 +66,13 @@ def select_brain_for(
         api_key = os.environ.get("ANTHROPIC_API_KEY")
         if not api_key:
             raise RuntimeError("REXHUNTER_BRAIN=live requires ANTHROPIC_API_KEY to be set")
-        client = brain.anthropic_client(api_key, timeout=120.0)
-        brain_for = brain.adapter_brain_for(
+        client = provider.anthropic_client(api_key, timeout=120.0)
+        brain_for = adapter.adapter_brain_for(
             client=client,
-            model=brain.SMOKE_MODEL,
+            model=presets.SMOKE_MODEL,
             registry=registry,
-            max_tokens=brain.HUNT_MAX_TOKENS,
-            thinking=brain.HUNT_THINKING,
+            max_tokens=presets.HUNT_MAX_TOKENS,
+            thinking=presets.HUNT_THINKING,
             stream=True,  # the daemon streams reasoning to /events — the Unit-3 brain, not 2c's
             system=system,
             seed=seed,

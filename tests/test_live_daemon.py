@@ -3,9 +3,9 @@ boards, never both. Live boards are hunted once a day, and a start with an unkno
 board is refused before the log is opened.
 
 Through the real lifespan, offline: the live boards here are a test's own, in a board file under its
-`tmp_path`, and `brain.live_transport` is replaced by an httpx2 `MockTransport` in every test that
-starts the daemon, so the live client runs behind its allowlist over literals; nothing reaches a
-network.
+`tmp_path`, and `provider.live_transport` is replaced by an httpx2 `MockTransport` in every test
+that starts the daemon, so the live client runs behind its allowlist over literals; nothing reaches
+a network.
 """
 
 import asyncio
@@ -18,10 +18,11 @@ from typing import Any
 import httpx2
 import pytest
 
-from rexhunter import brain, db, server, stub
+from rexhunter import db, server, stub
 from rexhunter.board import Board, live
 from rexhunter.board.catalogue import EVAL_BOARDS, GYM_BOARDS
 from rexhunter.board.client import BoardClient
+from rexhunter.brain import provider
 from rexhunter.errors import FatalToolError
 from rexhunter.tools import ToolRegistry
 
@@ -45,7 +46,7 @@ def live_boards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Bo
 
 
 def _network(monkeypatch: pytest.MonkeyPatch, answer: bytes | None = None) -> list[httpx2.Request]:
-    # brain.live_transport's stand-in: with no answer, any request it carries fails the test.
+    # provider.live_transport's stand-in: with no answer, any request it carries fails the test.
     seen: list[httpx2.Request] = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:
@@ -54,7 +55,7 @@ def _network(monkeypatch: pytest.MonkeyPatch, answer: bytes | None = None) -> li
             raise AssertionError(f"a request reached the network transport: {request.url}")
         return httpx2.Response(200, content=answer)
 
-    monkeypatch.setattr(brain, "live_transport", lambda: httpx2.MockTransport(handler))
+    monkeypatch.setattr(provider, "live_transport", lambda: httpx2.MockTransport(handler))
     return seen
 
 

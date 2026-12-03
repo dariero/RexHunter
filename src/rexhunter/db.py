@@ -270,7 +270,7 @@ async def read_events(conn: aiosqlite.Connection, run_id: str) -> list[events.Tr
     return [events.decode_event(str(row[0])) for row in rows]
 
 
-# The event types a brain call uses (W3.3-W, fragility #1): `brain.project_messages` turns
+# The event types a brain call uses (W3.3-W, fragility #1): `conversation.project_messages` turns
 # `tool_call`, `tool_result` and fatal `error` events into the `messages` array, and the per-run
 # spend fold (`cost.fold_cost` in `loop._call_brain`) reads `usage`; a `wrap_up_notice` (`P5.1`)
 # joins the user turn it follows. Every other type (thinking deltas, captures) is not

@@ -21,7 +21,8 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, db, eval_wave, scheduler, server, view
+from rexhunter import db, eval_wave, scheduler, server, view
+from rexhunter.brain import adapter, conversation, presets
 from rexhunter.decisions import (
     Brain,
     Context,
@@ -148,7 +149,7 @@ def _tool_use(call: int) -> bytes:
             "id": f"msg_{call}",
             "type": "message",
             "role": "assistant",
-            "model": brain.SMOKE_MODEL,
+            "model": presets.SMOKE_MODEL,
             "stop_reason": "tool_use",
             "content": [{"type": "tool_use", "id": f"toolu_{call}", "name": "noop", "input": {}}],
             "usage": {"input_tokens": QUARTER, "output_tokens": 0},
@@ -171,8 +172,8 @@ async def test_the_notice_stays_where_it_was_placed(
     conn = await db.connect(tmp_path / "rex.db")
     try:
         async with mock_anthropic(handler) as client:
-            brain_for = brain.adapter_brain_for(
-                client=client, model=brain.SMOKE_MODEL, registry=registry
+            brain_for = adapter.adapter_brain_for(
+                client=client, model=presets.SMOKE_MODEL, registry=registry
             )
             await run_hunt(
                 conn,
@@ -292,10 +293,10 @@ async def test_the_notice_comes_before_the_last_iteration(
     assert _notices(evs) == [WrapUpNoticeEvent(text=WRAP_UP_TEXT, reason="iterations")]
     assert row == ("aborted", "max iterations", 1)
     assert [len(_notices(context)) for context in seen] == [0] * (max_iterations - 1) + [1]
-    last_turn = brain.project_messages(TERRITORY, seen[-1], _noop_registry())[-1]
+    last_turn = conversation.project_messages(TERRITORY, seen[-1], _noop_registry())[-1]
     block = {"type": "text", "text": WRAP_UP_TEXT}
     if max_iterations == 1:
-        seed = {"type": "text", "text": brain.project_messages(TERRITORY, [])[0]["content"]}
+        seed = {"type": "text", "text": conversation.project_messages(TERRITORY, [])[0]["content"]}
         assert last_turn == {"role": "user", "content": [seed, block]}
     else:
         assert [b["type"] for b in last_turn["content"]] == ["tool_result", "text"]
@@ -377,7 +378,7 @@ def test_the_context_read_carries_the_notice() -> None:
         WrapUpNoticeEvent(text="An earlier wording.", reason="cost"),
     ]
     assert "wrap_up_notice" in db.CONTEXT_TYPES
-    messages = brain.project_messages(TERRITORY, evs, _noop_registry())
+    messages = conversation.project_messages(TERRITORY, evs, _noop_registry())
     assert [m["role"] for m in messages] == ["user", "assistant", "user"]
     assert messages[-1]["content"][-1] == {"type": "text", "text": "An earlier wording."}
 

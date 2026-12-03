@@ -29,12 +29,13 @@ from pathlib import Path
 
 import httpx2
 
-from rexhunter import brain, eval_score, hunt_smoke, scheduler, stub, wiring
+from rexhunter import eval_score, hunt_smoke, scheduler, stub, wiring
 from rexhunter.board.baseline import baseline_brain_for
 from rexhunter.board.catalogue import EVAL_BOARDS, EVAL_CATALOGUE, GYM_BOARDS, GYM_CATALOGUE
 from rexhunter.board.client import BoardClient
 from rexhunter.board.gym import build_gym
 from rexhunter.board.tools import GYM_SYSTEM_PROMPT, build_registry, gym_seed
+from rexhunter.brain import presets, provider
 from rexhunter.decisions import Brain
 from rexhunter.tools import ToolRegistry
 
@@ -106,7 +107,7 @@ async def run_live_wave(path: Path) -> None:
 
 async def count_first_bodies(api_key: str) -> dict[str, int]:
     """The free pre-flight: each territory's exact first body, counted. A non-200 stops it."""
-    async with _gym() as board, brain.anthropic_client(api_key, timeout=120.0) as client:
+    async with _gym() as board, provider.anthropic_client(api_key, timeout=120.0) as client:
         registry = build_registry(board, BOARDS)
         counts: dict[str, int] = {}
         for territory in TERRITORIES:
@@ -114,7 +115,7 @@ async def count_first_bodies(api_key: str) -> dict[str, int]:
                 client,
                 registry,
                 territory=territory,
-                thinking=brain.HUNT_THINKING,
+                thinking=presets.HUNT_THINKING,
                 system=GYM_SYSTEM_PROMPT,
                 seed=gym_seed,
                 prompt_cache=True,  # the live wave's first body carries it (`P5.1`)

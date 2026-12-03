@@ -28,17 +28,18 @@ from typing import Any
 import anthropic
 import httpx2
 
-from rexhunter import brain, hunt_smoke
+from rexhunter import hunt_smoke
+from rexhunter.brain import presets, sse
 from rexhunter.tools import ToolRegistry
 
 TERRITORY = "mock-gym"
-# One definition, no drift: the thinking-on shape lives in brain.py (the "one request shape"
+# One definition, no drift: the thinking-on shape lives in brain/presets.py (the "one request shape"
 # discipline) — the daemon's `select_brain_for(live)` reads the SAME constants, so this gated
 # entrypoint and the daemon stream through the identical brain.
 HUNT_MAX_TOKENS = (
-    brain.HUNT_MAX_TOKENS
+    presets.HUNT_MAX_TOKENS
 )  # thinking + tool_use share the output budget; 1024 truncates
-THINKING: dict[str, Any] = brain.HUNT_THINKING  # adaptive, summarized
+THINKING: dict[str, Any] = presets.HUNT_THINKING  # adaptive, summarized
 COST_CEILING_USD = 0.20  # must clear TWO thinking-inflated calls (the gate is call-two-accepted)
 MAX_ITERATIONS = 3  # a few turns — enough to reach call two, the reconstructed-signed-block gate
 FIXTURE_DIR = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
@@ -60,8 +61,8 @@ def _report_findings(captured: list[bytes]) -> None:
     `max_tokens` stop is truncation (thinking-on makes it the likely first failure — bump the
     budget), not a parse error."""
     for i, raw in enumerate(captured, start=1):
-        assembler = brain.StreamAssembler()
-        for event in brain.iter_sse_events(raw):
+        assembler = sse.StreamAssembler()
+        for event in sse.iter_sse_events(raw):
             assembler.feed(event)
         message = assembler.assembled()
         n_tool_use = sum(1 for b in message.get("content", []) if b.get("type") == "tool_use")

@@ -2,7 +2,7 @@
 
 H1 at 070ed9a: before every brain attempt `_call_brain` read the whole run (`db.read_events`),
 every row decoded through the boundary, ThinkingDeltas included, though a call uses four types:
-`brain.project_messages` turns `tool_call`, `tool_result` and fatal `error` events into the
+`conversation.project_messages` turns `tool_call`, `tool_result` and fatal `error` events into the
 `messages` array, and the per-run spend fold reads `usage`. A stored row of any other type was
 decoded on every attempt, so one that does not validate ended the run at the `<loop>` backstop.
 W3.3-W: `db.read_context` reads those four types in SQL (`db.CONTEXT_TYPES`), and the model still
@@ -20,7 +20,8 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, db, hunt_smoke, hunt_smoke_thinking
+from rexhunter import db, hunt_smoke, hunt_smoke_thinking
+from rexhunter.brain import adapter, conversation
 from rexhunter.decisions import Context, Decision, NeedsHelp, ThinkingSink, ToolCallDecision
 from rexhunter.events import (
     ErrorEvent,
@@ -135,7 +136,7 @@ async def _recorded_run(
 
     smoke = hunt_smoke_thinking if stream else hunt_smoke
     async with mock_anthropic(handler, api_key="offline") as client:
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client,
             model=RECORDED_MODEL,
             registry=_reg(),
@@ -178,4 +179,6 @@ async def test_the_narrow_read_projects_the_same_conversation_as_the_whole_read(
     for k in range(len(whole) + 1):
         prefix = whole[:k]
         kept = [e for e in prefix if e.type in db.CONTEXT_TYPES]
-        assert brain.project_messages(territory, kept) == brain.project_messages(territory, prefix)
+        assert conversation.project_messages(territory, kept) == conversation.project_messages(
+            territory, prefix
+        )

@@ -2,7 +2,7 @@
 two terminal tools a model calls to end a hunt.
 
 Every brain returns a Decision: the stub and the keyword baseline build one directly, and the
-provider adapter validates a model's tool call into one (`brain.parse_decision`). They live apart
+provider adapter validates a model's tool call into one (`boundary.parse_decision`). They live apart
 from the loop and the adapter, so a brain names what it returns without importing the engine, and
 each terminal tool's name, model and description sit in one place.
 """
@@ -30,9 +30,10 @@ class ToolCallDecision(BaseModel):
     tool_use_id: str = ""  # the provider's correlation key (P5); "" for the stub brain
     usage: events.UsageEvent | None = None  # per-call token cost (P5 Unit 2c); None = no spend
     assistant_content: bytes = b""  # the WHOLE turn: the response's `content` array as JSON bytes
-    # (W2.3, D7), set by `brain.parse_decision` on both paths; b"" for the stub/scripted brains
+    # (W2.3, D7), set by `boundary.parse_decision` on both paths; b"" for the stub/scripted brains
     # the attempt's raw I/O (W3.3); None = none. Kept out of the JSON schema: HuntComplete and
-    # NeedsHelp derive the terminal tools' `input_schema` the model sees (`brain.build_tools`).
+    # NeedsHelp derive the terminal tools' `input_schema` the model sees
+    # (`conversation.build_tools`).
     exchange: SkipJsonSchema[events.BrainExchangeEvent | None] = None
 
 
@@ -57,7 +58,8 @@ class HuntComplete(BaseModel):
     # `exchange` (W3.4, W3.3-F1): the model is never shown a `usage` input.
     usage: SkipJsonSchema[events.UsageEvent | None] = None
     # the attempt's raw I/O (W3.3); None = none. Kept out of the JSON schema: HuntComplete and
-    # NeedsHelp derive the terminal tools' `input_schema` the model sees (`brain.build_tools`).
+    # NeedsHelp derive the terminal tools' `input_schema` the model sees
+    # (`conversation.build_tools`).
     exchange: SkipJsonSchema[events.BrainExchangeEvent | None] = None
 
 
@@ -70,7 +72,8 @@ class NeedsHelp(BaseModel):
     # `exchange` (W3.4, W3.3-F1): the model is never shown a `usage` input.
     usage: SkipJsonSchema[events.UsageEvent | None] = None
     # the attempt's raw I/O (W3.3); None = none. Kept out of the JSON schema: HuntComplete and
-    # NeedsHelp derive the terminal tools' `input_schema` the model sees (`brain.build_tools`).
+    # NeedsHelp derive the terminal tools' `input_schema` the model sees
+    # (`conversation.build_tools`).
     exchange: SkipJsonSchema[events.BrainExchangeEvent | None] = None
 
 

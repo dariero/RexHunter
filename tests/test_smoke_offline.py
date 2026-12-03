@@ -31,8 +31,10 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, smoke
-from rexhunter.brain import SMOKE_MODEL, build_request_body, build_tools
+from rexhunter import smoke
+from rexhunter.brain import boundary, provider
+from rexhunter.brain.conversation import build_request_body, build_tools
+from rexhunter.brain.presets import SMOKE_MODEL
 from rexhunter.decisions import Decision, ToolCallDecision
 from rexhunter.events import BrainParseError
 from rexhunter.stub import build_registry
@@ -350,13 +352,13 @@ async def test_the_paid_reply_is_on_disk_before_parsing(
     # Persist-first (invariant 6), checked at the moment it matters: when parse_decision runs, the
     # file already holds the whole reply (written, flushed and closed).
     seen: list[bytes] = []
-    real = brain.parse_decision
+    real = boundary.parse_decision
 
     def spy(raw: bytes) -> Decision:
         seen.append((tmp_path / FIXTURE_NAME).read_bytes())
         return real(raw)
 
-    monkeypatch.setattr(brain, "parse_decision", spy)
+    monkeypatch.setattr(boundary, "parse_decision", spy)
     paths: list[str] = []
     async with mock_anthropic(_smoke_handler(paths)) as client:
         raw, _decision = await smoke.run_smoke(client, fixture_dir=tmp_path, now=NOW)
@@ -370,7 +372,7 @@ def test_main_passes_the_module_fixture_dir_and_an_aware_utc_clock(
     # run_smoke is a spy, and the client is the factory's over a MockTransport: nothing is sent,
     # nothing is written.
     seen: dict[str, Any] = {}
-    factory = brain.anthropic_client  # the real one, captured before it is patched below
+    factory = provider.anthropic_client  # the real one, captured before it is patched below
 
     async def spy(
         client: anthropic.AsyncAnthropic, *, fixture_dir: Path, now: datetime
@@ -384,7 +386,7 @@ def test_main_passes_the_module_fixture_dir_and_an_aware_utc_clock(
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-real")
     monkeypatch.setenv("REXHUNTER_BRAIN", "live")  # the paid path's second opt-in (W3.4b)
     monkeypatch.setattr(sys, "argv", ["smoke"])
-    monkeypatch.setattr(brain, "anthropic_client", offline_client)
+    monkeypatch.setattr(provider, "anthropic_client", offline_client)
     monkeypatch.setattr(smoke, "run_smoke", spy)
     smoke.main()
     assert seen["fixture_dir"] is smoke.FIXTURE_DIR
@@ -398,7 +400,7 @@ def _offline_main(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> list[str]
     """Point smoke.main() at the factory's client over a MockTransport and record each request's
     path; run_smoke is a spy, so a paid call that got past main() shows as "run_smoke"."""
     seen: list[str] = []
-    factory = brain.anthropic_client
+    factory = provider.anthropic_client
 
     async def spy(
         client: anthropic.AsyncAnthropic, *, fixture_dir: Path, now: datetime
@@ -413,7 +415,7 @@ def _offline_main(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> list[str]
 
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-real")
     monkeypatch.setattr(sys, "argv", argv)
-    monkeypatch.setattr(brain, "anthropic_client", offline_client)
+    monkeypatch.setattr(provider, "anthropic_client", offline_client)
     monkeypatch.setattr(smoke, "run_smoke", spy)
     return seen
 

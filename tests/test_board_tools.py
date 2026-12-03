@@ -20,12 +20,13 @@ from typing import Any
 import httpx2
 import pytest
 
-from rexhunter import brain, db, events
+from rexhunter import db, events
 from rexhunter.board import DESCRIPTION_CAP, MAX_PAGES, PAGE_SIZE, Ats, Board
 from rexhunter.board.catalogue import GYM_BOARDS, GYM_CATALOGUE
 from rexhunter.board.client import BoardClient
 from rexhunter.board.gym import Drift, GymBoard, GymPosting, HazardPlan, build_gym
 from rexhunter.board.tools import UNREADABLE, build_registry
+from rexhunter.brain import conversation
 from rexhunter.decisions import (
     Brain,
     Context,
@@ -166,7 +167,7 @@ async def _gym_body(gym: Mapping[str, GymBoard], path: str) -> bytes:
 
 def _shown(hunt: Hunt, territory: str = BOARD) -> list[Any]:
     # What the model is shown for each result: the tool_result contents of the projection.
-    messages = brain.project_messages(territory, hunt.context, hunt.registry)
+    messages = conversation.project_messages(territory, hunt.context, hunt.registry)
     return [
         json.loads(block["content"])
         for message in messages[1:]
@@ -550,7 +551,7 @@ async def test_a_view_of_bytes_it_cannot_parse_is_a_fixed_text() -> None:
     assert reads(b'{"board":"gym-lever"}', b"{}") == UNREADABLE
     assert reads(ref, b"[]") == UNREADABLE
     stored = ToolResultEvent(tool="read_posting", raw_request=ref, raw_response=b"<html>")
-    (_, result) = brain.project_messages("gym-lever", [stored], registry)
+    (_, result) = conversation.project_messages("gym-lever", [stored], registry)
     assert result["content"][0]["content"] == UNREADABLE
     assert lists(page, b"[]") == '{"board":"gym-lever","page":1,"postings":[],"next_page":null}'
 
@@ -589,8 +590,8 @@ async def test_a_gym_run_projects_from_its_log_with_no_network(
 
     async with BoardClient(httpx2.MockTransport(refuse)) as offline:
         replayed = build_registry(offline, GYM_BOARDS)
-        again = brain.project_messages("gym-lever", hunt.context, replayed)
-    assert again == brain.project_messages("gym-lever", hunt.context, hunt.registry)
+        again = conversation.project_messages("gym-lever", hunt.context, replayed)
+    assert again == conversation.project_messages("gym-lever", hunt.context, hunt.registry)
     page, posting = _shown(hunt, "gym-lever")
     assert [p["title"] for p in page["postings"]][:2] == [
         "AI Platform Engineer",

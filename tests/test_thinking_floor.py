@@ -1,13 +1,13 @@
 """W2.2 (F5) — the lowest thinking setting follows the model (offline, no spend, no network).
 
 A hunt that wants thinking off sends the model's lowest setting, read from one table keyed by API
-model id (`brain.THINKING_FLOOR`, fork F1): `claude-sonnet-5-5` rejects `{"type": "disabled"}`
+model id (`presets.THINKING_FLOOR`, fork F1): `claude-sonnet-5-5` rejects `{"type": "disabled"}`
 with a 400, and its lowest setting is `{"type": "between_tools"}`, which takes no other field.
 Both thinking-off paths read the table:
 the adapter's default (`adapter_brain_for` without `thinking`) and the free pre-flight's body
 (`hunt_smoke._hunt_body`). A model with no row fails closed, before any request is built.
 
-The models here are literals, never `brain.SMOKE_MODEL`, so these tests mean the same thing
+The models here are literals, never `presets.SMOKE_MODEL`, so these tests mean the same thing
 whichever model is live; the pre-flight tests monkeypatch `SMOKE_MODEL`, the one input
 `_hunt_body` reads.
 """
@@ -20,7 +20,8 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, hunt_smoke, stub
+from rexhunter import hunt_smoke, stub
+from rexhunter.brain import adapter, presets
 
 pytestmark = pytest.mark.anyio
 
@@ -47,7 +48,7 @@ async def _adapter_body(mock_anthropic: MockAnthropic, model: str) -> dict[str, 
         return httpx2.Response(200, json={"stop_reason": "tool_use", "content": [_HUNT_COMPLETE]})
 
     async with mock_anthropic(handler) as client:
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client, model=model, registry=stub.build_registry()
         )
         await brain_for("mock-gym")([], _drop)
@@ -58,20 +59,20 @@ async def _adapter_body(mock_anthropic: MockAnthropic, model: str) -> dict[str, 
 def test_the_table_has_a_row_for_each_model_a_hunt_runs_with_thinking_off() -> None:
     # One row, the whole thinking value: `between_tools` carries the one key `type`
     # (`display`, `budget_tokens` or `block_binding` beside it is a 400).
-    assert brain.THINKING_FLOOR == {"claude-sonnet-5-5": {"type": "between_tools"}}
-    assert list(brain.THINKING_FLOOR["claude-sonnet-5-5"]) == ["type"]
+    assert presets.THINKING_FLOOR == {"claude-sonnet-5-5": {"type": "between_tools"}}
+    assert list(presets.THINKING_FLOOR["claude-sonnet-5-5"]) == ["type"]
 
 
 def test_the_lookup_returns_a_fresh_copy_of_the_row() -> None:
-    floor = brain.thinking_floor("claude-sonnet-5-5")
+    floor = presets.thinking_floor("claude-sonnet-5-5")
     assert floor == {"type": "between_tools"}
     floor["display"] = "summarized"  # a caller's edit must not reach the table
-    assert brain.THINKING_FLOOR["claude-sonnet-5-5"] == {"type": "between_tools"}
+    assert presets.THINKING_FLOOR["claude-sonnet-5-5"] == {"type": "between_tools"}
 
 
 def test_the_lookup_refuses_a_model_with_no_row() -> None:
     with pytest.raises(ValueError, match=NO_ROW_MODEL) as raised:
-        brain.thinking_floor(NO_ROW_MODEL)
+        presets.thinking_floor(NO_ROW_MODEL)
     assert "THINKING_FLOOR" in str(raised.value)
 
 
@@ -94,7 +95,7 @@ async def test_the_adapter_refuses_a_model_with_no_row_before_any_request(
 
     async with mock_anthropic(handler) as client:
         with pytest.raises(ValueError, match=NO_ROW_MODEL):
-            brain.adapter_brain_for(
+            adapter.adapter_brain_for(
                 client=client, model=NO_ROW_MODEL, registry=stub.build_registry()
             )
     assert calls == []
@@ -103,7 +104,7 @@ async def test_the_adapter_refuses_a_model_with_no_row_before_any_request(
 async def test_the_preflight_body_follows_the_model(
     mock_anthropic: MockAnthropic, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(brain, "SMOKE_MODEL", "claude-sonnet-5-5")
+    monkeypatch.setattr(presets, "SMOKE_MODEL", "claude-sonnet-5-5")
     sent: list[dict[str, Any]] = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:
@@ -120,7 +121,7 @@ async def test_the_preflight_body_follows_the_model(
 async def test_the_preflight_refuses_a_model_with_no_row_before_any_request(
     mock_anthropic: MockAnthropic, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(brain, "SMOKE_MODEL", NO_ROW_MODEL)
+    monkeypatch.setattr(presets, "SMOKE_MODEL", NO_ROW_MODEL)
     calls: list[httpx2.Request] = []
 
     def handler(request: httpx2.Request) -> httpx2.Response:

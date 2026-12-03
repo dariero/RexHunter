@@ -53,13 +53,13 @@ the ADR.
 - **Transport:** SSE downstream (`EventSource`, `Last-Event-ID` resume); plain HTTP POST
   upstream for verdicts (`POST /verdict`; no config endpoint is built).
 - **LLM (`P5`):** provider-agnostic `brain()` – loop imports no vendor SDK. The adapter
-  (`brain.py`) runs on the Anthropic SDK in raw mode (`with_raw_response` /
+  (the `brain/` package) runs on the Anthropic SDK in raw mode (`with_raw_response` /
   `with_streaming_response`, `max_retries=0` – the loop owns retries); our SSE assembler and
   `parse_decision` still see the provider's raw bytes. The wire is pinned explicitly (W2.1b):
   `Authorization: Bearer <key>`, `anthropic-version: 2026-10-21` and an explicit `base_url`, with
   `x-api-key` and `anthropic-beta` omitted; today the pins equal the SDK 2.6.0 defaults and hold
   if a later SDK changes them. Fixtures recorded before W2.1b used `x-api-key` and `2023-06-01`;
-  they hold response bytes only and replay unchanged. `brain.anthropic_client` is the one client
+  they hold response bytes only and replay unchanged. `provider.anthropic_client` is the one client
   factory: no redirects (the SDK default follows them cross-origin, resending the paid body on a
   307/308; httpx2 strips the Bearer key there, not an `x-api-key`), TLS verified against
   certifi – the pre-W2.0 trust store, not the system Keychain. `ANTHROPIC_CUSTOM_HEADERS` (W2.1):
@@ -82,7 +82,7 @@ the ADR.
   Each `ToolCallEvent` the live brain writes stores the whole assistant turn (`assistant_content`,
   W2.3), and the next call sends it back as stored, every block in order. The live model is
   `claude-sonnet-5-5` (`SMOKE_MODEL`, W2.5); a thinking-off hunt sends that model's row of
-  `brain.THINKING_FLOOR` (`between_tools`; the `claude-sonnet-5` row was removed in W5), and a model with no
+  `presets.THINKING_FLOOR` (`between_tools`; the `claude-sonnet-5` row was removed in W5), and a model with no
   row fails closed with `ValueError` before any request (W2.2). The loop acts only on a whole turn
   that stopped for its tool call (W3.1): `_drive_stream` ends a call on an SSE error frame, on a
   stream that is not whole (cut before `message_stop`, a block left open, no stop reason) and on a
@@ -111,7 +111,13 @@ src/rexhunter/
 ├── loop.py          # hand-rolled plan→tool→observe agent loop               ← P2.2
 ├── tools/           # @rex_tool registry + tool handlers                     ← P2.2
 ├── verdicts.py      # awaiting_verdict state machine, park-and-persist       ← P4
-├── brain.py         # provider-agnostic LLM socket                           ← P5
+├── brain/           # provider-agnostic LLM socket, one module per concern   ← P5, S2
+│   ├── provider.py  # the one SDK client factory, the trust store, the live transport
+│   ├── presets.py   # the model, the prompt, thinking and the cache field
+│   ├── boundary.py  # parse_decision: raw provider bytes → a typed Decision
+│   ├── sse.py       # the hand-rolled SSE reader and stream assembler
+│   ├── conversation.py  # the request body, the tools array, the messages projection
+│   └── adapter.py   # adapter_brain_for: the SDK in raw mode, errors → BrainCallError
 ├── wiring.py        # select_brain_for + paid_entry: which brain runs        ← S1
 ├── scheduler.py     # per-territory deadline scheduler                       ← P2.3
 ├── server.py        # FastAPI app: lifespan, SSE feed, POST endpoints
@@ -141,15 +147,18 @@ current position; this is the entry point, not a one-file answer. Slices are nam
 `P3`); say the slice-ID, or "the slice after `P2.2`". Don't start a slice until the prior
 slice's gate (ADR Definition-of-done) is green.
 
-**Current position (1 Dec 2026, after PR #39):** slice `S1 · Contracts out of the loop`, the first
-of the stabilisation roadmap Darie approved on 1 Dec (`S1`, `S2`, `P4.2`, `S3`, `P4.3`, `P5.3`,
-`P5.4`), has landed (PR #39). A pure move, with no change in behaviour or on the wire: the error
-taxonomy and `parse_retry_after` now live in `errors.py`; the decision types, `Brain` and the
-terminal tools in `decisions.py`; and `select_brain_for` and `paid_entry` in `wiring.py`. No board
-module and not `brain.py` imports the loop, `brain.py` no longer imports the stub, and
-`tests/test_architecture.py` pins those import layers. Next is `S2 · Brain split`. Before it, slice
-`P5.2 · Catch target` (Darie's picks of 30 Nov) landed, with its ADR row, paragraph, DoD #5 clause
-and accepted limit. Prey is a role whose
+**Current position (3 Dec 2026, after PR #40):** slice `S2 · Brain split`, the second of the
+stabilisation roadmap Darie approved on 1 Dec (`S1`, `S2`, `P4.2`, `S3`, `P4.3`, `P5.3`, `P5.4`),
+has landed (PR #40). A pure move, with no change in behaviour or on the wire: brain.py's six
+concerns are now the six modules of the `brain/` package (`provider`, `presets`, `boundary`, `sse`,
+`conversation`, `adapter`), whose `__init__.py` holds its docstring alone, and every caller and test
+reaches a name through the module that defines it. `tests/test_architecture.py` pins the package's
+shape, the adapter module on top inside it, and one home per name, so a moved name cannot come back
+through its old home. Next is `P4.2 · Attention record`. Before it, `S1 · Contracts out of the loop`
+(PR #39) moved the error taxonomy to `errors.py`, the decision types and the terminal tools to
+`decisions.py`, and the brain selector and the paid gate to `wiring.py`, and pinned the import
+layers. Before those, slice `P5.2 · Catch target` (Darie's picks of 30 Nov) landed, with its ADR
+row, paragraph, DoD #5 clause and accepted limit. Prey is a role whose
 day-to-day work is building, evaluating or operating machine-learning or LLM systems. P5.2a (PR #36)
 and P5.2a2 (PR #37) added two eval boards on the Lever shape, gym-adjacent and gym-ledger, whose
 decoys are AI-titled roles that are not engineering. Under the first gym prompt, Darie's paid waves
@@ -193,7 +202,7 @@ updates the paragraph above in the same commit. This file keeps no history of it
 
 `payload` is a typed event union (`events.py`); the agent loop & `@rex_tool` harness landed in
 `P2.2` (`loop.py`, `tools/`). The no-spend stub brain (`stub.py`) drives by default; the live
-`brain()` (`P5`, paid) runs only when `REXHUNTER_BRAIN=live` arms it (`brain.select_brain_for`).
+`brain()` (`P5`, paid) runs only when `REXHUNTER_BRAIN=live` arms it (`wiring.select_brain_for`).
 
 ## How to work with me
 

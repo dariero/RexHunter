@@ -25,7 +25,8 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, db, hunt_smoke, hunt_smoke_thinking, stub
+from rexhunter import db, hunt_smoke, hunt_smoke_thinking, stub
+from rexhunter.brain import adapter, presets, provider
 from rexhunter.loop import run_hunt
 
 pytestmark = pytest.mark.anyio
@@ -42,7 +43,7 @@ MESSAGE_START = _frame(
     {
         "type": "message_start",
         "message": {
-            "model": brain.SMOKE_MODEL,
+            "model": presets.SMOKE_MODEL,
             "content": [],
             "usage": {"input_tokens": 100, "output_tokens": 1},
         },
@@ -56,7 +57,7 @@ NEEDS_HELP_REPLY = json.dumps(
         "id": "msg_1",
         "type": "message",
         "role": "assistant",
-        "model": brain.SMOKE_MODEL,
+        "model": presets.SMOKE_MODEL,
         "content": [{"type": "tool_use", "id": "toolu_1", "name": "needs_help", "input": {}}],
         "stop_reason": "tool_use",
         "usage": {"input_tokens": 10, "output_tokens": 2},
@@ -75,12 +76,12 @@ async def _one_hunt(
     """One mock-gym hunt on the adapter over `tee`, the way the harnesses drive it."""
     registry = stub.build_registry()
     async with mock_anthropic(tee) as client:
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client,
-            model=brain.SMOKE_MODEL,
+            model=presets.SMOKE_MODEL,
             registry=registry,
-            max_tokens=brain.HUNT_MAX_TOKENS,
-            thinking=brain.HUNT_THINKING if stream else None,
+            max_tokens=presets.HUNT_MAX_TOKENS,
+            thinking=presets.HUNT_THINKING if stream else None,
             stream=stream,
         )
         conn = await db.connect(db_path)
@@ -113,7 +114,7 @@ async def test_a_stream_behind_the_tee_stops_at_its_first_error_frame(
     def handler(_request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(200, headers={"content-type": "text/event-stream"}, stream=Body())
 
-    tee = hunt_smoke.CapturingTransport(httpx2.MockTransport(handler), brain.MESSAGES_URL)
+    tee = hunt_smoke.CapturingTransport(httpx2.MockTransport(handler), provider.MESSAGES_URL)
     await _one_hunt(tee, mock_anthropic, tmp_path / "rex.db", stream=True, retry_budget=0)
     assert pulled == [1]
     assert tee.captured == [MESSAGE_START + ERROR_FRAME]  # captured as far as it was read
@@ -130,7 +131,7 @@ async def test_the_tee_keeps_retry_after(
             json={"type": "error", "error": {"type": "rate_limit_error", "message": "slow"}},
         )
 
-    tee = hunt_smoke.CapturingTransport(httpx2.MockTransport(handler), brain.MESSAGES_URL)
+    tee = hunt_smoke.CapturingTransport(httpx2.MockTransport(handler), provider.MESSAGES_URL)
     await _one_hunt(tee, mock_anthropic, tmp_path / "rex.db", stream=False, retry_budget=1)
     assert retry_waits == [3.0]
     assert len(tee.captured) == 2  # both attempts teed
@@ -148,7 +149,7 @@ async def test_a_compressed_reply_passes_the_tee_decoded(
             content=gzip.compress(NEEDS_HELP_REPLY),
         )
 
-    tee = hunt_smoke.CapturingTransport(httpx2.MockTransport(handler), brain.MESSAGES_URL)
+    tee = hunt_smoke.CapturingTransport(httpx2.MockTransport(handler), provider.MESSAGES_URL)
     db_path = tmp_path / "rex.db"
     await _one_hunt(tee, mock_anthropic, db_path, stream=False, retry_budget=0)
     assert tee.captured == [NEEDS_HELP_REPLY]
@@ -169,7 +170,7 @@ SNIFF_REPLY = json.dumps(
         "id": "msg_1",
         "type": "message",
         "role": "assistant",
-        "model": brain.SMOKE_MODEL,
+        "model": presets.SMOKE_MODEL,
         "content": [
             {"type": "tool_use", "id": "toolu_1", "name": "sniff", "input": {"prey": "mock-gym"}}
         ],
@@ -234,7 +235,7 @@ def _answer_once_then_hang(first: bytes, second: asyncio.Event) -> Callable[...,
     calls = {"n": 0}
 
     async def handler(request: httpx2.Request) -> httpx2.Response:
-        if str(request.url) == brain.COUNT_TOKENS_URL:
+        if str(request.url) == provider.COUNT_TOKENS_URL:
             return httpx2.Response(200, json={"input_tokens": 1})
         calls["n"] += 1
         if calls["n"] == 1:
@@ -254,7 +255,7 @@ def _route_plain_harness(
     live transport to `handler`, the fixtures to the returned directory, the run DB under
     tmp_path."""
     fixture_dir = tmp_path / "fx"
-    monkeypatch.setattr(brain, "live_transport", lambda: httpx2.MockTransport(handler))
+    monkeypatch.setattr(provider, "live_transport", lambda: httpx2.MockTransport(handler))
     monkeypatch.setattr(
         hunt_smoke,
         "write_fixtures",
@@ -290,7 +291,7 @@ async def test_the_plain_harness_keeps_its_fixtures_when_a_reply_is_not_json(
     html = b"<html><body>502 Bad Gateway</body></html>"
 
     def handler(request: httpx2.Request) -> httpx2.Response:
-        if str(request.url) == brain.COUNT_TOKENS_URL:
+        if str(request.url) == provider.COUNT_TOKENS_URL:
             return httpx2.Response(200, json={"input_tokens": 1})
         return httpx2.Response(502, headers={"content-type": "text/html"}, content=html)
 
@@ -336,7 +337,7 @@ async def test_the_thinking_harness_keeps_its_fixtures_when_its_reporter_raises(
     )
 
     def handler(request: httpx2.Request) -> httpx2.Response:
-        if str(request.url) == brain.COUNT_TOKENS_URL:
+        if str(request.url) == provider.COUNT_TOKENS_URL:
             return httpx2.Response(200, json={"input_tokens": 1})
         return httpx2.Response(200, content=body)
 

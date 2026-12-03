@@ -13,7 +13,8 @@ from typing import Any, NoReturn
 
 import pytest
 
-from rexhunter import brain, eval_wave, hunt_smoke, hunt_smoke_thinking, smoke
+from rexhunter import eval_wave, hunt_smoke, hunt_smoke_thinking, smoke
+from rexhunter.brain import provider
 
 KEY_UNSET = "ANTHROPIC_API_KEY is not set — export it before {}."
 NOT_LIVE = "refusing to spend: set REXHUNTER_BRAIN=live to run the paid {} (opt-in only)."
@@ -40,7 +41,7 @@ def _main(
     monkeypatch: pytest.MonkeyPatch, module: ModuleType, paths: tuple[str, ...]
 ) -> Callable[[], None]:
     # Any client, and either path, fails the test: the gate must exit before all of them.
-    monkeypatch.setattr(brain, "anthropic_client", _reached)
+    monkeypatch.setattr(provider, "anthropic_client", _reached)
     for path in paths:
         monkeypatch.setattr(module, path, _reached)
     monkeypatch.delenv("REXHUNTER_BRAIN", raising=False)

@@ -1652,3 +1652,54 @@ four texts still name an old home (brain.py:739 and tests/test_terminal_schemas.
 loop.py"; loop.py:5-6; hunt_smoke.py:63-64), open for the planner. 1020 tests pass at `89de706`
 (1004 at `84b5eef`), with 0 warnings. No subagent, workflow or advisor call. *Next: `S2 · Brain
 split`.*
+
+**▶ S2 · the brain as a package – ✅ done on branch `s2-brain` (`ad12e6b`, 2026-12-03), PR #40.** The
+second slice of the stabilisation roadmap Darie approved on 1 Dec 2026, 13:32 AEDT, with her pick of
+3 Dec, 10:03 AEDT, for fork S2-P (P-a: a `brain/` package of six modules with no re-export; every
+caller and test imports a name from the module that defines it, and each patch targets that module).
+A pure move: no behaviour, request byte, header, prompt, tool description, `WRAP_UP_TEXT`, board,
+spend constant, event, table or dependency changed, and no ADR edit. rex-orchestrator settled the
+test edits, the DEFAULTs and the wording on 3 Dec under Darie's delegation. **Why:** brain.py (1,296
+lines) mixed six concerns, and `P4.3`, `P5.3` and `P5.4` change the request shape and the boundary
+next; and `from rexhunter.loop import NeedsHelp` still resolved through loop.py's own imports, with
+no test to bar it (S1-F1). **What moved** (`cd2bbb0`), each of brain.py's 47 objects into one
+module, in its old order, checked by program against its old lines (37 identical; 10 differ by the
+two renames, the module read and the comment below): `provider.py` the API's URLs, the trust store,
+the live transport and `anthropic_client`; `presets.py` the model, the default system prompt, the
+tool choice, the thinking setting and its token budget, the cache field, and `THINKING_FLOOR` with
+`thinking_floor`; `boundary.py` `parse_decision` and the usage readers; `sse.py` `iter_sse_events`
+and `StreamAssembler`; `conversation.py` `build_request_body`, `build_tools`, `seed_directive` and
+`project_messages`; `adapter.py` the stream driver, the error translation and `adapter_brain_for`.
+`brain/__init__.py` is brain.py's docstring alone. `_TOOL_USE` and `_refused_usage`, now read across
+modules, are renamed `TOOL_USE` and `refused_usage`, the name only, and the adapter reads
+`boundary.parse_decision` through the module, so a test's patch still reaches its call. Every
+importer, tests included, reads `<module>.<name>` or imports the name from its module, and the 20
+patches target the module that defines the name. **Wire:** bodies 1 to 15 and their headers
+byte-identical to `d5e1901`'s after every commit (every request of the full suite, compared per
+test); the five recorded-run replays pass, and `tests/fixtures` is unchanged. **Tests** (`7b82e26`):
+tests/test_architecture.py lists the package's seven files among the adapters and adds three rules:
+brain.py is gone and the package holds the six modules and an `__init__` that holds its docstring
+alone; inside the package no module imports the adapter; and every `from rexhunter.<m> import x`,
+and every attribute read on an imported Rex module, names a top-level definition of that module or a
+module of that package, read with `ast` over src and tests, with patch targets left out and dunders
+exempt. On `d5e1901` the package rule alone of its 17 cases is red. Test edits: import lines, the
+attribute uses of a brain name, the 20 patch targets, the rewraps of 11 lines the longer names
+pushed past 100 columns, and S2-PP1 and S2-PP2 (tests/test_brain_adapter.py:244 and :320), which now
+find the SDK client's and the transport's constructors in `provider.py`. **Texts** (`ad12e6b`): the
+four texts that named an old home (S1's DEFAULT 10), the five mentions of brain.py, and wiring.py's
+docstring now name the module that holds the thing. Mutants, each on its own copy of the scratch
+tree that `ad12e6b` equals but for presets.py's docstring: S2-MP1 to MP4 and MP11 to MP19 each turn
+the rule they target red (a contract through `loop`, a re-export in `__init__`, sse.py importing the
+adapter, a test reading `boundary.json`, a name through the adapter, an alias, a lazy and a
+function-level import, `loop.NeedsHelp`, code in `__init__`, a seventh module, an import of the
+adapter inside a function, `provider.os`); S2-MP7, hunt_smoke.py reading `SMOKE_MODEL` by name,
+turns the no-row pre-flight test red; S2-MP8 (`TOOL_USE`'s value changed) and S2-MP10
+(`_refused_usage` back in one reader) hang at the cancelled-hunt tests of
+tests/test_smoke_harnesses.py until `timeout 600`; S2-MP5 (boundary.py imports conversation), MP6
+(the adapter reads `parse_decision` by name) and MP9 (a name moved to another module with its
+readers) survive. **Still open:** `thinking_floor`'s error text still names `brain.THINKING_FLOOR`
+(behaviour, Darie's); the ADR still names brain.py at rexhunter-adr.md:7 and :265 (Darie's); nothing
+pins the package's sibling imports below the adapter, the adapter's module read of `parse_decision`,
+or which module holds which name; the one-home rule does not scope local names, so a local that
+shadows an import can only add a false red. 1029 tests pass at `ad12e6b` (1020 at `d5e1901`), with 0
+warnings. No subagent, workflow or advisor call. *Next: `P4.2 · Attention record`.*

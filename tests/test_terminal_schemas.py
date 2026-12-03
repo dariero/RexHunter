@@ -1,11 +1,11 @@
 """The terminal tools' input schemas carry no class docstring.
 
-`brain.build_tools` derives the `hunt_complete` and `needs_help` input schemas from the HuntComplete
-and NeedsHelp models (`model_json_schema()`), and pydantic puts a model's class docstring at the
-schema's top level as `description`. Those docstrings are notes for readers of loop.py, about where
-the outcome lives and which slice built what, and every request used to show them to the model. The
-tool-level description is the text meant for the model, and it stays, as do the properties and any
-field description.
+`conversation.build_tools` derives the `hunt_complete` and `needs_help` input schemas from the
+HuntComplete and NeedsHelp models (`model_json_schema()`), and pydantic puts a model's class
+docstring at the schema's top level as `description`. Those docstrings are notes for readers of
+decisions.py, about where the outcome lives and which slice built what, and every request used to
+show them to the model. The tool-level description is the text meant for the model, and it stays, as
+do the properties and any field description.
 """
 
 from typing import Any
@@ -13,11 +13,12 @@ from typing import Any
 import pytest
 from pydantic import BaseModel, Field
 
-from rexhunter import brain, decisions, stub
+from rexhunter import decisions, stub
+from rexhunter.brain import conversation
 
 
 def _tools() -> dict[str, dict[str, Any]]:
-    return {tool["name"]: tool for tool in brain.build_tools(stub.build_registry())}
+    return {tool["name"]: tool for tool in conversation.build_tools(stub.build_registry())}
 
 
 def test_the_terminal_schemas_carry_no_class_docstring() -> None:

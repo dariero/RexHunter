@@ -33,7 +33,8 @@ import anthropic
 from anthropic import AsyncAPIResponse
 from anthropic.types import Message
 
-from rexhunter import brain, wiring
+from rexhunter import wiring
+from rexhunter.brain import boundary, conversation, presets, provider
 from rexhunter.decisions import Decision, ToolCallDecision
 from rexhunter.stub import build_registry
 
@@ -100,11 +101,11 @@ async def _preflight_and_pay(
     client: anthropic.AsyncAnthropic, *, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
 ) -> bytes:
     """The free pre-flight, then the ONE paid call: returns the raw 200 body (a non-200 stops)."""
-    n_in = await count_tokens(client, model=brain.SMOKE_MODEL, messages=messages, tools=tools)
+    n_in = await count_tokens(client, model=presets.SMOKE_MODEL, messages=messages, tools=tools)
     print(f"[preflight] count_tokens OK — input_tokens={n_in}")
 
-    body = brain.build_request_body(
-        model=brain.SMOKE_MODEL, max_tokens=SMOKE_MAX_TOKENS, messages=messages, tools=tools
+    body = conversation.build_request_body(
+        model=presets.SMOKE_MODEL, max_tokens=SMOKE_MAX_TOKENS, messages=messages, tools=tools
     )
     try:
         # Raw mode: the provider's bytes as they came (a cast: `**body` matches several overloads).
@@ -133,7 +134,7 @@ def _reserve(fixture_dir: Path, now: datetime) -> tuple[Path, BufferedWriter]:
     "xb" refuses an existing name, so a collision costs $0 and a recorded fixture is never
     overwritten. The directory must already exist: one this run made would be left behind when
     the run failed (F8 d). Any reason the file cannot be made refuses at $0 too (F8 e)."""
-    path = fixture_path(fixture_dir, brain.SMOKE_MODEL, now)
+    path = fixture_path(fixture_dir, presets.SMOKE_MODEL, now)
     try:
         return path, path.open("xb")
     except FileExistsError as exc:
@@ -155,7 +156,7 @@ async def run_smoke(
     Persists the raw 200 response BEFORE parsing (inv 6), into a NEW file reserved before any call
     (F8). `fixture_dir` and `now` have no defaults: a caller that forgets them gets a TypeError,
     never a write under tests/fixtures."""
-    tools = brain.build_tools(build_registry())
+    tools = conversation.build_tools(build_registry())
     messages = _smoke_messages(territory)
 
     path, reserved = _reserve(fixture_dir, now)
@@ -188,7 +189,7 @@ async def run_smoke(
             f"[truncation] stop_reason=max_tokens at max_tokens={SMOKE_MAX_TOKENS} — adaptive "
             "thinking starved the tool_use block. Bump the budget and re-run (a fresh paid call)."
         )
-    decision = brain.parse_decision(raw)
+    decision = boundary.parse_decision(raw)
     return raw, decision
 
 
@@ -196,14 +197,14 @@ def main() -> None:
     api_key, count_only = wiring.paid_entry(before="the smoke call", paid="smoke")
 
     async def _go() -> None:
-        # max_retries=0 (brain.anthropic_client): exactly one messages call, the hard one-call
+        # max_retries=0 (provider.anthropic_client): exactly one messages call, the hard one-call
         # guard.
-        async with brain.anthropic_client(api_key, timeout=120.0) as client:
+        async with provider.anthropic_client(api_key, timeout=120.0) as client:
             if count_only:
-                tools = brain.build_tools(build_registry())
+                tools = conversation.build_tools(build_registry())
                 messages = _smoke_messages("mock-gym")
                 n_in = await count_tokens(
-                    client, model=brain.SMOKE_MODEL, messages=messages, tools=tools
+                    client, model=presets.SMOKE_MODEL, messages=messages, tools=tools
                 )
                 print(f"[count-only] input_tokens={n_in} — validated, NO paid call made.")
                 return

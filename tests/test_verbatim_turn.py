@@ -22,7 +22,8 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, db
+from rexhunter import db
+from rexhunter.brain import adapter, boundary, conversation, presets
 from rexhunter.decisions import ToolCallDecision
 from rexhunter.events import (
     ErrorEvent,
@@ -74,7 +75,7 @@ def _call(
 
 
 def _assistant(context: list[Any]) -> list[dict[str, Any]]:
-    messages = brain.project_messages("mock-gym", context)
+    messages = conversation.project_messages("mock-gym", context)
     assert messages[1]["role"] == "assistant"
     return messages[1]["content"]
 
@@ -95,7 +96,7 @@ def test_a_text_block_is_echoed_before_the_tool_use() -> None:
     result = ToolResultEvent(
         tool="sniff", raw_request=b"{}", raw_response=b"posting:mock-gym", tool_use_id="toolu_1"
     )
-    messages = brain.project_messages("mock-gym", [_call(turn), result])
+    messages = conversation.project_messages("mock-gym", [_call(turn), result])
     assert [m["role"] for m in messages] == ["user", "assistant", "user"]
     assert messages[1]["content"] == turn
     assert messages[2]["content"][0]["tool_use_id"] == "toolu_1"  # the pairing is unchanged
@@ -165,7 +166,7 @@ def test_the_tool_use_is_echoed_as_the_model_returned_it_not_rebuilt() -> None:
 def test_a_fatal_tool_error_still_pairs_with_the_stored_turns_tool_use() -> None:
     event = _call([TEXT, TOOL_USE])
     error = ErrorEvent(tool="sniff", retryable=False, error="boom", raw_request=b"{}")
-    messages = brain.project_messages("mock-gym", [event, error])
+    messages = conversation.project_messages("mock-gym", [event, error])
     assert messages[2]["content"][0]["tool_use_id"] == "toolu_1"
     assert messages[2]["content"][0]["is_error"] is True
 
@@ -185,7 +186,7 @@ def test_each_stored_turn_is_echoed_in_its_own_position() -> None:
         _call(turn_b, raw_request=b'{"prey":"greenhouse"}', tool_use_id="toolu_9"),
         result("toolu_9"),
     ]
-    messages = brain.project_messages("mock-gym", context)
+    messages = conversation.project_messages("mock-gym", context)
     assert [m["role"] for m in messages] == ["user", "assistant", "user", "assistant", "user"]
     assert messages[1]["content"] == turn_a
     assert messages[3]["content"] == turn_b
@@ -299,11 +300,11 @@ async def _hunt(
     reg = ToolRegistry()
     reg.tool(tool)
     async with mock_anthropic(handler, api_key="replay") as client:
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client,
-            model=brain.SMOKE_MODEL if model is None else model,
+            model=presets.SMOKE_MODEL if model is None else model,
             registry=reg,
-            thinking=brain.HUNT_THINKING if stream else None,
+            thinking=presets.HUNT_THINKING if stream else None,
             stream=stream,
         )
         conn = await db.connect(db_path)
@@ -456,7 +457,7 @@ async def test_the_stored_tool_use_keeps_the_models_input_not_the_validated_args
 def test_parse_decision_stores_the_content_array_as_received(content: list[dict[str, Any]]) -> None:
     # The fill site itself, on a payload with no `usage` and no `model`: every block, in order,
     # whatever comes after the tool_use.
-    decision = brain.parse_decision(
+    decision = boundary.parse_decision(
         json.dumps({"stop_reason": "tool_use", "content": content}).encode()
     )
     assert decision.usage is None
@@ -469,4 +470,4 @@ def test_no_tool_schema_offers_the_stored_turn_to_the_model() -> None:
     # (build_tools derives it from HuntComplete / NeedsHelp), so the field must not leak into it.
     reg = ToolRegistry()
     reg.tool(sniff)
-    assert "assistant_content" not in json.dumps(brain.build_tools(reg))
+    assert "assistant_content" not in json.dumps(conversation.build_tools(reg))

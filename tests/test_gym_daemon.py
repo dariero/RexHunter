@@ -16,9 +16,10 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, db, server, stub
+from rexhunter import db, server, stub
 from rexhunter.board.catalogue import GYM_BOARDS, GYM_CATALOGUE
 from rexhunter.board.client import BoardClient
+from rexhunter.brain import presets, provider
 
 pytestmark = pytest.mark.anyio
 
@@ -116,7 +117,7 @@ NEEDS_HELP_STREAM = b"".join(
         _sse(
             {
                 "type": "message_start",
-                "message": {"model": brain.SMOKE_MODEL, "content": [], "usage": {}},
+                "message": {"model": presets.SMOKE_MODEL, "content": [], "usage": {}},
             }
         ),
         _sse(
@@ -153,12 +154,12 @@ async def test_the_live_daemon_brain_sends_the_gym_prompt_and_tools(
         bodies.append(json.loads(request.content))
         return httpx2.Response(200, content=NEEDS_HELP_STREAM)
 
-    factory = brain.anthropic_client
+    factory = provider.anthropic_client
 
     def offline_client(api_key: str, *, timeout: float) -> anthropic.AsyncAnthropic:
         return factory(api_key, transport=httpx2.MockTransport(handler), timeout=timeout)
 
-    monkeypatch.setattr(brain, "anthropic_client", offline_client)
+    monkeypatch.setattr(provider, "anthropic_client", offline_client)
 
     async with server.app.router.lifespan_context(server.app):
         await _poll(db_path, "SELECT COUNT(*) FROM runs WHERE outcome = 'needs_help'", 1)
@@ -174,9 +175,9 @@ async def test_the_live_daemon_brain_sends_the_gym_prompt_and_tools(
         "needs_help",
     ]
     assert (first["thinking"], first["stream"], first["max_tokens"]) == (
-        brain.HUNT_THINKING,
+        presets.HUNT_THINKING,
         True,
-        brain.HUNT_MAX_TOKENS,
+        presets.HUNT_MAX_TOKENS,
     )
     assert {body["system"] for body in bodies} == {GYM_SYSTEM_PROMPT}
 

@@ -1,7 +1,7 @@
 """W3.4 Part A: the spend and the boundary, one section per commit.
 
 Every response is built here from literals; nothing under tests/fixtures/ is read or written. The
-request model is `brain.SMOKE_MODEL`. Zero network: a `MockTransport` answers every call. A test
+request model is `presets.SMOKE_MODEL`. Zero network: a `MockTransport` answers every call. A test
 whose name starts `test_guard_` passed before W3.4 too: it pins what must not change.
 """
 
@@ -16,7 +16,8 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, cost, db, loop
+from rexhunter import cost, db, loop
+from rexhunter.brain import adapter, conversation, presets
 from rexhunter.decisions import Brain, Decision, NeedsHelp, ToolCallDecision
 from rexhunter.errors import BrainCallError, RetryableToolError
 from rexhunter.events import BrainExchangeEvent, ErrorEvent, TrajectoryEvent, UsageEvent
@@ -28,7 +29,7 @@ pytestmark = pytest.mark.anyio
 MockAnthropic = Callable[..., anthropic.AsyncAnthropic]
 Respond = Callable[[httpx2.Request], httpx2.Response]
 
-MODEL = brain.SMOKE_MODEL
+MODEL = presets.SMOKE_MODEL
 RETRY_BUDGET = 2  # run_hunt's default, passed explicitly: a retried call makes 3 requests
 MALFORMED = ("aborted", "malformed provider response")
 BRAIN_CALL_FAILED = ("aborted", "brain call failed")
@@ -131,11 +132,11 @@ async def _hunt(
 
     reg = _registry()
     async with mock_anthropic(handler, api_key="offline") as client:
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client,
             model=MODEL,
             registry=reg,
-            thinking=brain.HUNT_THINKING if stream else None,
+            thinking=presets.HUNT_THINKING if stream else None,
             stream=stream,
         )
         conn = await db.connect(tmp_path / "rex.db")
@@ -195,7 +196,7 @@ def _assert_malformed(hunt: Hunt, *, types: list[str], cause: str) -> ErrorEvent
 # W3.2-RV12 (a negative count lowered the folds), the count types (a bool, a numeric string or a
 # float read as a number), W3.2-RV1b (a 315 to 4300 digit count on an accepted turn was written and
 # a later fold raised) and W3.1-O5 (an accepted turn's count that is not a number reached the
-# `<loop>` catch-all without its bytes). `brain.MAX_TOKEN_COUNT` is 10,000,000: one past it is
+# `<loop>` catch-all without its bytes). `boundary.MAX_TOKEN_COUNT` is 10,000,000: one past it is
 # refused on both paths, the bound itself is read.
 
 BAD_COUNTS = [True, "100", 100.0, -1, 10_000_001, 10**400, "x", None, [1]]
@@ -754,14 +755,14 @@ async def test_guard_a_tool_retry_waits_the_jitter_only(
 
 # ── F1: the terminal tools show the model no `usage` (W3.3-F1) ────────────────────────────
 # HuntComplete and NeedsHelp carry the call's usage and derive the `hunt_complete` and
-# `needs_help` tools' `input_schema` (`brain.build_tools`), so every request showed the model an
-# optional `usage` input, with UsageEvent's `$defs` entry and docstring. The field now leaves the
+# `needs_help` tools' `input_schema` (`conversation.build_tools`), so every request showed the model
+# an optional `usage` input, with UsageEvent's `$defs` entry and docstring. The field now leaves the
 # schema the way `exchange` did in W3.3 (`SkipJsonSchema`); it stays on the models, so a `usage`
 # key the model sends is validated as before (W3.3-F2 stays Darie's).
 
 
 def test_the_terminal_tools_show_the_model_no_usage() -> None:
-    tools = {tool["name"]: tool["input_schema"] for tool in brain.build_tools(_registry())}
+    tools = {tool["name"]: tool["input_schema"] for tool in conversation.build_tools(_registry())}
     assert set(tools["hunt_complete"].get("properties", {})) == {"catch"}
     assert set(tools["needs_help"].get("properties", {})) == set()
     assert "UsageEvent" not in json.dumps(list(tools.values()))

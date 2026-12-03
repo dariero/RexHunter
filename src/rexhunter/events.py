@@ -168,7 +168,8 @@ class UsageEvent(_Event):
     """Per-brain-call token accounting (ADR pillar 5, `P5`). Run-scoped telemetry (invariant 7)
     the cost breaker folds into a running spend (invariant 5 — cost is DERIVED from these, never a
     stored counter). NOT part of the messages projection: it is cost metadata, not conversation, so
-    the projection (brain.py) skips it. `model` names the priced model; the fold lives in cost.py.
+    the projection (brain/conversation.py) skips it. `model` names the priced model; the fold lives
+    in cost.py.
     """
 
     type: Literal["usage"] = "usage"
@@ -275,7 +276,7 @@ class BrainParseError(Exception):
     into the decision union, or (W3.1) a streamed response ended without a whole turn or closed
     a tool_use whose input does not parse as JSON. Carries the raw bytes (invariant 6) so the
     loop can attach them to an ErrorEvent - a malformed response is diagnosable from the ghost
-    replay, never a mystery string. Raised by brain.parse_decision and by brain's stream reader
+    replay, never a mystery string. Raised by boundary.parse_decision and by brain's stream reader
     (`_drive_stream`); caught by run_hunt, which records it and ends the run in a typed
     outcome. `usage` (W3.2-U2a) is the response's own token count when the refusal came after the
     envelope validated and the count reads cleanly: a refused 200 can still be billed, so run_hunt

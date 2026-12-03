@@ -27,13 +27,14 @@ import aiosqlite
 import httpx2
 import pytest
 
-from rexhunter import brain, db, events
+from rexhunter import db, events
 from rexhunter.board import Board
 from rexhunter.board.baseline import baseline_brain_for
 from rexhunter.board.catalogue import GYM_BOARDS, GYM_CATALOGUE
 from rexhunter.board.client import BoardClient
 from rexhunter.board.gym import GymBoard, GymPosting, HazardPlan, build_gym
 from rexhunter.board.tools import build_registry, gym_seed
+from rexhunter.brain import conversation
 from rexhunter.decisions import (
     Brain,
     Context,
@@ -187,7 +188,7 @@ async def test_a_drifted_hunt_parks_and_a_resume_wakes_the_same_run(tmp_path: Pa
     # the projection gives the model that failure as its tool's result.
     (_, after) = contexts
     assert after[-1] == error
-    messages = brain.project_messages(DRIFT, after, registry, seed=gym_seed)
+    messages = conversation.project_messages(DRIFT, after, registry, seed=gym_seed)
     assert messages[-1] == {
         "role": "user",
         "content": [

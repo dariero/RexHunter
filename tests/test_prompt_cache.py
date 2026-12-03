@@ -1,9 +1,9 @@
 """Prompt caching on the live brain, and the cache's token counts read (`P5.1`, Part A1).
 
 A response counts the tokens written to and read from the prompt cache apart from `input_tokens`.
-`brain._read_usage`, the one reader, reads both on the plain and the streamed path alike, under the
-check it gives the other two counts, and a null or absent cache count reads 0; the UsageEvent the
-loop stores carries them.
+`boundary._read_usage`, the one reader, reads both on the plain and the streamed path alike, under
+the check it gives the other two counts, and a null or absent cache count reads 0; the UsageEvent
+the loop stores carries them.
 
 The live brain (`wiring.select_brain_for`'s live branch: the daemon and `eval_wave`'s live wave)
 asks for automatic caching with a top-level `cache_control`, and the wave's count pre-flight counts
@@ -26,11 +26,12 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, db, decisions, hunt_smoke, loop, stub, wiring
+from rexhunter import db, decisions, hunt_smoke, loop, stub, wiring
 from rexhunter.board.catalogue import EVAL_BOARDS, EVAL_CATALOGUE, GYM_BOARDS, GYM_CATALOGUE
 from rexhunter.board.client import BoardClient
 from rexhunter.board.gym import build_gym
 from rexhunter.board.tools import GYM_SYSTEM_PROMPT, build_registry, gym_seed
+from rexhunter.brain import adapter, boundary, presets, provider
 from rexhunter.events import BrainParseError, UsageEvent
 from rexhunter.parking import Parking
 from rexhunter.tools import ToolRegistry
@@ -38,7 +39,7 @@ from rexhunter.tools import ToolRegistry
 pytestmark = pytest.mark.anyio
 
 MockAnthropic = Callable[..., anthropic.AsyncAnthropic]
-MODEL = brain.SMOKE_MODEL
+MODEL = presets.SMOKE_MODEL
 DUMMY_KEY = "sk-test-not-real"
 FIXTURE = (
     Path(__file__).parent
@@ -158,11 +159,11 @@ async def _logged_usage(
     sent: list[httpx2.Request] = []
     registry = stub.build_registry()
     async with mock_anthropic(_serving([reply], sent), api_key=DUMMY_KEY) as client:
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client,
             model=MODEL,
             registry=registry,
-            thinking=brain.HUNT_THINKING if stream else None,
+            thinking=presets.HUNT_THINKING if stream else None,
             stream=stream,
         )
         conn = await db.connect(tmp_path / "rex.db")
@@ -220,7 +221,7 @@ async def _plain_turn(mock_anthropic: MockAnthropic, usage: dict[str, Any]) -> d
     async with mock_anthropic(
         _serving([_plain([NEEDS_HELP], usage=usage)], sent), api_key=DUMMY_KEY
     ) as client:
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client, model=MODEL, registry=stub.build_registry()
         )
         return await brain_for("mock-gym")([], _drop)
@@ -235,7 +236,7 @@ async def test_a_null_cache_count_reads_as_zero(key: str, mock_anthropic: MockAn
     assert getattr(decision.usage, key) == 0
 
 
-@pytest.mark.parametrize("value", ["x", -1, True, 1.0, brain.MAX_TOKEN_COUNT + 1, [7]])
+@pytest.mark.parametrize("value", ["x", -1, True, 1.0, boundary.MAX_TOKEN_COUNT + 1, [7]])
 @pytest.mark.parametrize("key", ["cache_creation_input_tokens", "cache_read_input_tokens"])
 async def test_a_cache_count_that_is_not_a_token_count_refuses_the_turn(
     key: str, value: object, mock_anthropic: MockAnthropic
@@ -261,14 +262,14 @@ async def test_the_live_brain_asks_for_caching(monkeypatch: pytest.MonkeyPatch) 
     # The daemon's selection, as the lifespan makes it (server.py), offline: the live brain's
     # first request is body 7 with the one top-level field added, nothing else moved.
     sent: list[httpx2.Request] = []
-    factory = brain.anthropic_client
+    factory = provider.anthropic_client
 
     def offline(api_key: str, *, timeout: float) -> anthropic.AsyncAnthropic:
         return factory(api_key, transport=_serving([_stream()], sent), timeout=timeout)
 
     monkeypatch.setenv("REXHUNTER_BRAIN", "live")
     monkeypatch.setenv("ANTHROPIC_API_KEY", DUMMY_KEY)
-    monkeypatch.setattr(brain, "anthropic_client", offline)
+    monkeypatch.setattr(provider, "anthropic_client", offline)
     async with _gym() as (daemon_registry, _wave_registry):
         brain_for, client = wiring.select_brain_for(
             daemon_registry, default=stub.stub_brain_for, system=GYM_SYSTEM_PROMPT, seed=gym_seed
@@ -280,12 +281,12 @@ async def test_the_live_brain_asks_for_caching(monkeypatch: pytest.MonkeyPatch) 
             await client.close()
         uncached: list[httpx2.Request] = []
         async with factory(DUMMY_KEY, transport=_serving([_stream()], uncached)) as plain:
-            await brain.adapter_brain_for(
+            await adapter.adapter_brain_for(
                 client=plain,
                 model=MODEL,
                 registry=daemon_registry,
-                max_tokens=brain.HUNT_MAX_TOKENS,
-                thinking=brain.HUNT_THINKING,
+                max_tokens=presets.HUNT_MAX_TOKENS,
+                thinking=presets.HUNT_THINKING,
                 stream=True,
                 system=GYM_SYSTEM_PROMPT,
                 seed=gym_seed,
@@ -310,7 +311,7 @@ async def test_the_count_preflight_with_the_setting_counts_the_cached_body(
                 client,
                 wave_registry,
                 territory="gym-greenhouse",
-                thinking=brain.HUNT_THINKING,
+                thinking=presets.HUNT_THINKING,
                 system=GYM_SYSTEM_PROMPT,
                 seed=gym_seed,
                 prompt_cache=True,
@@ -324,18 +325,18 @@ type Drive = Callable[[MockAnthropic, list[httpx2.Request]], Awaitable[None]]
 
 async def _plain_first_call(mock_anthropic: MockAnthropic, sent: list[httpx2.Request]) -> None:
     async with mock_anthropic(_serving([_plain([NEEDS_HELP])], sent)) as client:
-        b = brain.adapter_brain_for(client=client, model=MODEL, registry=stub.build_registry())
+        b = adapter.adapter_brain_for(client=client, model=MODEL, registry=stub.build_registry())
         await b("mock-gym")([], _drop)
 
 
 async def _streamed_first_call(mock_anthropic: MockAnthropic, sent: list[httpx2.Request]) -> None:
     async with mock_anthropic(_serving([_stream()], sent)) as client:
-        b = brain.adapter_brain_for(
+        b = adapter.adapter_brain_for(
             client=client,
             model=MODEL,
             registry=stub.build_registry(),
-            max_tokens=brain.HUNT_MAX_TOKENS,
-            thinking=brain.HUNT_THINKING,
+            max_tokens=presets.HUNT_MAX_TOKENS,
+            thinking=presets.HUNT_THINKING,
             stream=True,
         )
         await b("mock-gym")([], _drop)
@@ -351,12 +352,12 @@ async def _hunt(
 ) -> None:
     registry = stub.build_registry()
     async with mock_anthropic(_serving(replies, sent)) as client:
-        b = brain.adapter_brain_for(
+        b = adapter.adapter_brain_for(
             client=client,
             model=MODEL,
             registry=registry,
-            max_tokens=brain.HUNT_MAX_TOKENS if stream else 1024,
-            thinking=brain.HUNT_THINKING if stream else None,
+            max_tokens=presets.HUNT_MAX_TOKENS if stream else 1024,
+            thinking=presets.HUNT_THINKING if stream else None,
             stream=stream,
         )
         conn = await db.connect(":memory:")
@@ -383,12 +384,12 @@ def _gym_turn(territory: str, *, stream: bool, wave: bool) -> Drive:
             async with mock_anthropic(
                 _serving([_stream() if stream else _plain([NEEDS_HELP])], sent)
             ) as client:
-                b = brain.adapter_brain_for(
+                b = adapter.adapter_brain_for(
                     client=client,
                     model=MODEL,
                     registry=wave_registry if wave else daemon_registry,
-                    max_tokens=brain.HUNT_MAX_TOKENS,
-                    thinking=brain.HUNT_THINKING if stream else None,
+                    max_tokens=presets.HUNT_MAX_TOKENS,
+                    thinking=presets.HUNT_THINKING if stream else None,
                     stream=stream,
                     system=GYM_SYSTEM_PROMPT,
                     seed=gym_seed,
@@ -405,7 +406,7 @@ async def _gym_count(mock_anthropic: MockAnthropic, sent: list[httpx2.Request]) 
                 client,
                 wave_registry,
                 territory="gym-greenhouse",
-                thinking=brain.HUNT_THINKING,
+                thinking=presets.HUNT_THINKING,
                 system=GYM_SYSTEM_PROMPT,
                 seed=gym_seed,
             )
@@ -452,7 +453,7 @@ async def _drift_hunt(
 
     monkeypatch.setenv("REXHUNTER_BRAIN", "live")
     monkeypatch.setenv("ANTHROPIC_API_KEY", DUMMY_KEY)
-    monkeypatch.setattr(brain, "anthropic_client", offline)
+    monkeypatch.setattr(provider, "anthropic_client", offline)
     parking = Parking()
     parked = asyncio.Event()
 
@@ -498,7 +499,7 @@ async def test_the_park_events_change_no_request_body(monkeypatch: pytest.Monkey
     # The park adds nothing to a request: the first is the one the run sends with park off, and the
     # one after the resume (body 13) is the conversation as the projection gives it, the drift's
     # failure the last tool result, with no trace of the two park events.
-    factory = brain.anthropic_client
+    factory = provider.anthropic_client
     (unparked,) = await _drift_hunt(monkeypatch, factory, park=False)
     first, after = await _drift_hunt(monkeypatch, factory, park=True)
     assert first.content == unparked.content
