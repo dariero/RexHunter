@@ -14,7 +14,8 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, stub
+from rexhunter import stub
+from rexhunter.brain import adapter, presets
 from rexhunter.tools import ToolRegistry
 
 pytestmark = pytest.mark.anyio
@@ -26,7 +27,7 @@ NEEDS_HELP = json.dumps(
         "id": "msg_gym",
         "type": "message",
         "role": "assistant",
-        "model": brain.SMOKE_MODEL,
+        "model": presets.SMOKE_MODEL,
         "stop_reason": "tool_use",
         "content": [{"type": "tool_use", "id": "toolu_gym", "name": "needs_help", "input": {}}],
         "usage": {"input_tokens": 10, "output_tokens": 2},
@@ -44,8 +45,8 @@ async def _first_request(
         return httpx2.Response(200, content=NEEDS_HELP)
 
     async with mock_anthropic(handler) as client:
-        brain_for = brain.adapter_brain_for(
-            client=client, model=brain.SMOKE_MODEL, registry=registry, **kwargs
+        brain_for = adapter.adapter_brain_for(
+            client=client, model=presets.SMOKE_MODEL, registry=registry, **kwargs
         )
 
         async def sink(_text: str) -> None:
@@ -70,7 +71,7 @@ async def test_the_adapter_sends_the_gym_prompt_seed_and_tools(
             mock_anthropic,
             build_registry(board, GYM_BOARDS),
             "gym-greenhouse",
-            max_tokens=brain.HUNT_MAX_TOKENS,
+            max_tokens=presets.HUNT_MAX_TOKENS,
             system=GYM_SYSTEM_PROMPT,
             seed=gym_seed,
         )
@@ -93,7 +94,7 @@ async def test_the_adapter_sends_the_gym_prompt_seed_and_tools(
         "required": ["board"],
         "type": "object",
     }
-    assert body["max_tokens"] == brain.HUNT_MAX_TOKENS
+    assert body["max_tokens"] == presets.HUNT_MAX_TOKENS
     assert body["thinking"] == {"type": "between_tools"}
 
 
@@ -102,7 +103,7 @@ async def test_the_adapter_defaults_keep_the_hunt_prompt_and_seed(
 ) -> None:
     body = await _first_request(mock_anthropic, stub.build_registry(), "mock-gym")
 
-    assert body["system"] == brain.HUNT_SYSTEM_PROMPT
+    assert body["system"] == presets.HUNT_SYSTEM_PROMPT
     assert body["messages"] == [
         {
             "role": "user",

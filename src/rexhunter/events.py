@@ -275,7 +275,7 @@ class BrainParseError(Exception):
     into the decision union, or (W3.1) a streamed response ended without a whole turn or closed
     a tool_use whose input does not parse as JSON. Carries the raw bytes (invariant 6) so the
     loop can attach them to an ErrorEvent - a malformed response is diagnosable from the ghost
-    replay, never a mystery string. Raised by brain.parse_decision and by brain's stream reader
+    replay, never a mystery string. Raised by boundary.parse_decision and by brain's stream reader
     (`_drive_stream`); caught by run_hunt, which records it and ends the run in a typed
     outcome. `usage` (W3.2-U2a) is the response's own token count when the refusal came after the
     envelope validated and the count reads cleanly: a refused 200 can still be billed, so run_hunt

@@ -54,7 +54,7 @@ def classify(exc: BaseException) -> bool:
     Retryable: a timeout (the tool may simply have been slow this once), any RetryableToolError,
     and a BrainCallError the adapter marked retryable. Since W2.0 (D1a) the brain's transport
     failures reach the loop ONLY as that provider-neutral BrainCallError, whose `retryable` flag
-    IS the verdict: the adapter (`brain.brain_call_error`) applies the taxonomy `P5` Unit 2c
+    IS the verdict: the adapter (`adapter.brain_call_error`) applies the taxonomy `P5` Unit 2c
     taught this function (a transport error, a 429 or a 5xx is transient; any other status is
     fatal), so the loop imports no vendor SDK and no transport library.
     Fatal: everything else - a 4xx client error, a BrainParseError / ValidationError (bad bytes

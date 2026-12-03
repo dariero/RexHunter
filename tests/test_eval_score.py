@@ -20,11 +20,12 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, db
+from rexhunter import db
 from rexhunter.board.catalogue import GYM_BOARDS, GYM_CATALOGUE
 from rexhunter.board.client import BoardClient
 from rexhunter.board.gym import build_gym
 from rexhunter.board.tools import GYM_SYSTEM_PROMPT, build_registry, gym_seed
+from rexhunter.brain import adapter, presets
 from rexhunter.loop import run_hunt
 
 MockAnthropic = Callable[..., anthropic.AsyncAnthropic]
@@ -90,12 +91,12 @@ async def _replay_into(path: Path, mock: MockAnthropic) -> None:
             board = BoardClient(httpx2.ASGITransport(app=build_gym(GYM_CATALOGUE)))
             async with board, mock(handler, api_key="replay") as client:
                 registry = build_registry(board, GYM_BOARDS)
-                brain_for = brain.adapter_brain_for(
+                brain_for = adapter.adapter_brain_for(
                     client=client,
                     model="claude-sonnet-5-5",
                     registry=registry,
-                    max_tokens=brain.HUNT_MAX_TOKENS,
-                    thinking=brain.HUNT_THINKING,
+                    max_tokens=presets.HUNT_MAX_TOKENS,
+                    thinking=presets.HUNT_THINKING,
                     stream=True,
                     system=GYM_SYSTEM_PROMPT,
                     seed=gym_seed,

@@ -29,7 +29,8 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, cost, db, hunt_smoke_thinking, stub
+from rexhunter import cost, db, hunt_smoke_thinking, stub
+from rexhunter.brain import adapter, boundary, conversation, sse
 from rexhunter.decisions import NeedsHelp, ToolCallDecision
 from rexhunter.events import (
     BrainExchangeEvent,
@@ -107,8 +108,8 @@ MockAnthropic = Callable[..., anthropic.AsyncAnthropic]
 
 
 def _assemble(raw: bytes) -> dict[str, Any]:
-    assembler = brain.StreamAssembler()
-    for event in brain.iter_sse_events(raw):
+    assembler = sse.StreamAssembler()
+    for event in sse.iter_sse_events(raw):
         assembler.feed(event)
     return assembler.assembled()
 
@@ -147,7 +148,7 @@ async def _replay(
     reg = ToolRegistry()
     reg.tool(sniff)
     async with mock_anthropic(_replay_handler(requests), api_key="replay") as client:
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client,
             model=RECORDED_MODEL,
             registry=reg,
@@ -201,7 +202,7 @@ def test_the_streams_use_only_the_known_sse_event_and_delta_types() -> None:
     # Only the event and delta types the assembler knows: nothing it skips.
     assert len(FIXTURES) == len(DELTAS) == 3  # never vacuous: three streams, three tables
     for f, deltas in zip(FIXTURES, DELTAS, strict=True):
-        events = list(brain.iter_sse_events(f.read_bytes()))
+        events = list(sse.iter_sse_events(f.read_bytes()))
         assert {event["type"] for event in events} == SSE_TYPES
         seen = Counter(
             (int(event["index"]), str(event["delta"]["type"]))
@@ -240,7 +241,7 @@ def test_each_stream_assembles_to_the_recorded_turn() -> None:
 
 def test_each_stream_parses_to_the_live_decision() -> None:
     decisions = [
-        brain.parse_decision(json.dumps(_assemble(f.read_bytes())).encode()) for f in FIXTURES
+        boundary.parse_decision(json.dumps(_assemble(f.read_bytes())).encode()) for f in FIXTURES
     ]
     assert len(decisions) == 3
     for decision, f, (tool_use_id, name, tool_input) in zip(
@@ -367,4 +368,4 @@ async def test_the_replay_sends_the_live_tool_description() -> None:
     # description the model reads; a replay that registers another sends a different `tools`.
     reg = ToolRegistry()
     reg.tool(sniff)
-    assert brain.build_tools(reg) == brain.build_tools(stub.build_registry())
+    assert conversation.build_tools(reg) == conversation.build_tools(stub.build_registry())

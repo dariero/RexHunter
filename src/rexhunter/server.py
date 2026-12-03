@@ -15,13 +15,14 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from rexhunter import brain, db, render, scheduler, stub, verdicts, viewstate, wiring
+from rexhunter import db, render, scheduler, stub, verdicts, viewstate, wiring
 from rexhunter.board import live
 from rexhunter.board.catalogue import GYM_CATALOGUE
 from rexhunter.board.client import BoardClient
 from rexhunter.board.gym import build_gym
 from rexhunter.board.live import live_client
 from rexhunter.board.tools import GYM_SYSTEM_PROMPT, gym_seed
+from rexhunter.brain import provider
 from rexhunter.config import env_float, env_int
 from rexhunter.events import Verdict, VerdictEvent
 from rexhunter.hub import Envelope, Hub
@@ -89,10 +90,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     # The board client (P2.4, fork client-1): built once here, and closed at shutdown after the
     # hunts drain; the registry is built over it. `/viewstate` reads this start's schedule from
     # `app.state.schedule` and builds no client. One board set (`P5.1`): over the in-process gym,
-    # the board tools reach no host but the gym; over the network (`brain.live_transport`), the
+    # the board tools reach no host but the gym; over the network (`provider.live_transport`), the
     # live client reaches only the allowlisted public ATS hosts, by GET.
     board_client = (
-        live_client(brain.live_transport())
+        live_client(provider.live_transport())
         if boards == "live"
         else BoardClient(httpx2.ASGITransport(app=build_gym(GYM_CATALOGUE)))
     )

@@ -35,7 +35,7 @@ _FALLBACK_PRICE_PER_MTOK: tuple[float, float] = (15.0, 75.0)
 
 # The prompt cache's prices as multiples of a model's input price, the platform.claude.com/docs/en/
 # build-with-claude/prompt-caching multipliers, read on 27 Nov 2026 (`P5.1`): a write at the
-# default 5-minute lifetime, the only one the live brain asks for (`brain.PROMPT_CACHE`), and a
+# default 5-minute lifetime, the only one the live brain asks for (`presets.PROMPT_CACHE`), and a
 # read per model. A model a caller's table names with no read row reads at 1.0, its plain input
 # price, which over-estimates and so is the safe direction for a guard.
 CACHE_WRITE_MULTIPLIER = 1.25

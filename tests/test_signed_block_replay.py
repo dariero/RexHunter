@@ -23,7 +23,8 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, db
+from rexhunter import db
+from rexhunter.brain import adapter, conversation, presets
 from rexhunter.events import ToolCallEvent
 from rexhunter.loop import run_hunt
 from rexhunter.tools import ToolRegistry
@@ -55,7 +56,7 @@ def _tool_call(thinking: bytes) -> list[Any]:
 
 
 def test_reconstructed_assistant_turn_leads_with_the_verbatim_signed_block() -> None:
-    messages = brain.project_messages("mock-gym", _tool_call(THINKING_BYTES))
+    messages = conversation.project_messages("mock-gym", _tool_call(THINKING_BYTES))
     assistant = messages[1]
     assert assistant["role"] == "assistant"
     # content[0] is the signed block — byte-identical, echoed not rebuilt; the signature is exact.
@@ -67,18 +68,18 @@ def test_reconstructed_assistant_turn_leads_with_the_verbatim_signed_block() -> 
 
 
 def test_stripping_or_rebuilding_the_block_changes_the_turn_and_would_400() -> None:
-    verbatim = brain.project_messages("mock-gym", _tool_call(THINKING_BYTES))
+    verbatim = conversation.project_messages("mock-gym", _tool_call(THINKING_BYTES))
 
     # (a) STRIP — a turn with no signed block (the pre-Unit-3 / bare-tool_use shape). The assistant
     # turn no longer leads with the thinking block; on a thinking-on hunt the API 400s.
-    stripped = brain.project_messages("mock-gym", _tool_call(b""))
+    stripped = conversation.project_messages("mock-gym", _tool_call(b""))
     assert stripped[1]["content"][0]["type"] == "tool_use"  # no leading signed block
     assert verbatim != stripped  # the reconstructed turns differ — exactly the missing signed block
 
     # (b) REBUILD — a tampered signature (any re-serialisation that drifts the signed bytes). The
     # echoed block carries the mutated signature, which no longer matches what the provider signed.
     tampered = dict(SIGNED_BLOCK, signature="TAMPERED==")
-    rebuilt = brain.project_messages("mock-gym", _tool_call(json.dumps(tampered).encode()))
+    rebuilt = conversation.project_messages("mock-gym", _tool_call(json.dumps(tampered).encode()))
     assert rebuilt[1]["content"][0]["signature"] != SIGNED_BLOCK["signature"]  # drift → would 400
     assert rebuilt != verbatim
 
@@ -185,9 +186,9 @@ async def _run_capturing(db_path: Path, mock_anthropic: MockAnthropic) -> list[d
     reg = ToolRegistry()
     reg.tool(sniff)
     async with mock_anthropic(handler, api_key="replay") as client:
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client,
-            model=brain.SMOKE_MODEL,
+            model=presets.SMOKE_MODEL,
             registry=reg,
             thinking={"type": "adaptive", "display": "summarized"},
             stream=True,

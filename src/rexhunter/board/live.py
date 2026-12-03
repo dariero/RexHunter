@@ -4,7 +4,7 @@
 board client does, and it refuses a URL whose scheme is not https, whose host is not in
 `LIVE_HOSTS`, or that carries userinfo or a port other than 443, before any request is sent
 (invariant 4). Its transport is injected, as every board client's is: the network one comes from
-`brain.live_transport`, the one place a real transport is built. The gym client never gets it.
+`provider.live_transport`, the one place a real transport is built. The gym client never gets it.
 
 The repo holds no board list (`P5.1d`): which employers' boards a job-hunting agent watches is
 Darie's, and the repo is public. A live daemon reads its boards from a local JSON file that the

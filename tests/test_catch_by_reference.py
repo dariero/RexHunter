@@ -24,7 +24,8 @@ import aiosqlite
 import pytest
 from pydantic import ValidationError
 
-from rexhunter import brain, db, events, server, stub, verdicts, view, viewstate
+from rexhunter import db, events, server, stub, verdicts, view, viewstate
+from rexhunter.brain import conversation
 from rexhunter.decisions import Brain, Decision, HuntComplete, ToolCallDecision
 from rexhunter.events import ErrorEvent, PreyCapturedEvent, ToolCallEvent, Verdict
 from rexhunter.loop import run_hunt
@@ -147,7 +148,8 @@ def test_a_posting_ref_is_two_strings_and_nothing_else() -> None:
 
 def test_hunt_complete_schema_carries_board_and_posting_id() -> None:
     tools = {
-        tool["name"]: tool["input_schema"] for tool in brain.build_tools(stub.build_registry())
+        tool["name"]: tool["input_schema"]
+        for tool in conversation.build_tools(stub.build_registry())
     }
     schema = tools["hunt_complete"]
     items = schema["properties"]["catch"]["items"]
@@ -434,4 +436,6 @@ def test_project_messages_skips_a_capture_error() -> None:
     error = ErrorEvent(
         tool="<capture>", retryable=False, error="unresolved catch reference", raw_request=b"{}"
     )
-    assert brain.project_messages("gym", [call, error]) == brain.project_messages("gym", [call])
+    assert conversation.project_messages("gym", [call, error]) == conversation.project_messages(
+        "gym", [call]
+    )

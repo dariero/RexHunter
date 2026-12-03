@@ -28,7 +28,8 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, db, hunt_smoke, hunt_smoke_thinking, server, view, viewstate
+from rexhunter import db, hunt_smoke, hunt_smoke_thinking, server, view, viewstate
+from rexhunter.brain import adapter, boundary, conversation, presets, sse
 from rexhunter.decisions import Context, Decision, NeedsHelp, ThinkingSink, ToolCallDecision
 from rexhunter.events import (
     BrainExchangeEvent,
@@ -228,7 +229,7 @@ async def _hunt(
 
     db_path = tmp_path / name
     async with mock_anthropic(handler, api_key="offline") as client:
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client,
             model=MODEL,
             registry=_reg(),
@@ -417,10 +418,10 @@ async def test_a_calls_thinking_deltas_come_before_its_exchange(
 
 def test_the_exchange_never_reaches_the_tools_the_model_sees() -> None:
     # HuntComplete and NeedsHelp carry the exchange and the usage, and also derive the terminal
-    # tools' `input_schema` (`brain.build_tools`). Both carriers stay out of it: `exchange` since
-    # W3.3 (the wire check found it there before `SkipJsonSchema`), `usage` since W3.4 (W3.3-F1).
-    # So `catch` is the one property left, and the one `$defs` entry is its PostingRef.
-    tools = {tool["name"]: tool["input_schema"] for tool in brain.build_tools(_reg())}
+    # tools' `input_schema` (`conversation.build_tools`). Both carriers stay out of it: `exchange`
+    # since W3.3 (the wire check found it there before `SkipJsonSchema`), `usage` since W3.4
+    # (W3.3-F1). So `catch` is the one property left, and the one `$defs` entry is its PostingRef.
+    tools = {tool["name"]: tool["input_schema"] for tool in conversation.build_tools(_reg())}
     properties = {
         name: set(tools[name].get("properties", {})) for name in ("hunt_complete", "needs_help")
     }
@@ -485,14 +486,14 @@ async def test_a_stored_stream_body_assembles_to_the_stored_turn(
     assembled: list[dict[str, Any]] = []
     for exchange in _exchanges(hunt.events):
         assert exchange.raw_response is not None
-        assembler = brain.StreamAssembler()
-        for event in brain.iter_sse_events(exchange.raw_response):
+        assembler = sse.StreamAssembler()
+        for event in sse.iter_sse_events(exchange.raw_response):
             assembler.feed(event)
         assert assembler.finished
         assembled.append(assembler.assembled())
     calls = [e for e in hunt.events if isinstance(e, ToolCallEvent)]
     assert [json.loads(c.assistant_content) for c in calls] == [a["content"] for a in assembled[:2]]
-    assert isinstance(brain.parse_decision(json.dumps(assembled[2]).encode()), NeedsHelp)
+    assert isinstance(boundary.parse_decision(json.dumps(assembled[2]).encode()), NeedsHelp)
 
 
 async def test_a_reset_mid_stream_stores_the_bytes_received_before_the_cut(
@@ -559,7 +560,7 @@ async def test_the_lines_framed_from_the_received_bytes_are_the_lines_iter_lines
         before = httpx2.Response(200, stream=_Chunks(body, size)).aiter_lines()
         want = [line async for line in before]
         received: list[bytes] = []
-        framed = brain._received_lines(  # pyright: ignore[reportPrivateUsage]
+        framed = adapter._received_lines(  # pyright: ignore[reportPrivateUsage]
             _Chunks(body, size).__aiter__(), received, encoding="utf-8"
         )
         assert [line async for line in framed] == want
@@ -571,8 +572,8 @@ async def test_the_lines_framed_from_the_received_bytes_are_the_lines_iter_lines
 
 def _assembled_bytes(body: bytes) -> bytes:
     """What the stream path has always stored on its refusals: the re-encoded assembly."""
-    assembler = brain.StreamAssembler()
-    for event in brain.iter_sse_events(body):
+    assembler = sse.StreamAssembler()
+    for event in sse.iter_sse_events(body):
         assembler.feed(event)
     return json.dumps(assembler.assembled()).encode()
 
@@ -688,7 +689,7 @@ async def test_a_run_rebuilds_from_its_own_log(
     responses: list[Respond], stream: bool, tmp_path: Path, mock_anthropic: MockAnthropic
 ) -> None:
     thinking = hunt_smoke_thinking.THINKING if stream else None
-    max_tokens = brain.HUNT_MAX_TOKENS if stream else 1024
+    max_tokens = presets.HUNT_MAX_TOKENS if stream else 1024
     first = await _hunt(
         tmp_path, mock_anthropic, responses, stream=stream, thinking=thinking, max_tokens=max_tokens
     )

@@ -24,7 +24,7 @@ from typing import Any
 
 import pytest
 
-from rexhunter import brain
+from rexhunter.brain import boundary, sse
 from rexhunter.decisions import ToolCallDecision
 
 FIXTURE = (
@@ -60,8 +60,8 @@ def _expected_signature() -> str:
 
 
 def _assemble(raw: bytes) -> dict[str, Any]:
-    assembler = brain.StreamAssembler()
-    for event in brain.iter_sse_events(raw):
+    assembler = sse.StreamAssembler()
+    for event in sse.iter_sse_events(raw):
         assembler.feed(event)
     return assembler.assembled()
 
@@ -110,7 +110,7 @@ def test_stream_assembles_into_content_blocks() -> None:
 def test_assembled_message_parses_to_a_decision() -> None:
     # parse_decision counts tool_use blocks only, so the thinking sibling doesn't disturb it (2b).
     msg = _assemble(FIXTURE.read_bytes())
-    decision = brain.parse_decision(json.dumps(msg).encode())
+    decision = boundary.parse_decision(json.dumps(msg).encode())
     assert isinstance(decision, ToolCallDecision)
     assert decision.tool == "sniff"
     assert decision.args == TOOL_INPUT
@@ -131,7 +131,7 @@ def test_signed_block_round_trips_byte_identical() -> None:
 
 def test_iter_sse_events_skips_non_data_frames() -> None:
     # `event:` lines and the `ping` keep-alive carry no assembled state; only `data:` JSON is read.
-    events = list(brain.iter_sse_events(FIXTURE.read_bytes()))
+    events = list(sse.iter_sse_events(FIXTURE.read_bytes()))
     types = [e["type"] for e in events]
     assert types[0] == "message_start"
     assert types[-1] == "message_stop"
@@ -152,8 +152,8 @@ def test_display_streams_execution_waits() -> None:
     cut = raw.rindex(b"\n\n", 0, stop) + 2
     truncated, rest = raw[:cut], raw[cut:]
 
-    assembler = brain.StreamAssembler()
-    for event in brain.iter_sse_events(truncated):
+    assembler = sse.StreamAssembler()
+    for event in sse.iter_sse_events(truncated):
         assembler.feed(event)
 
     assert assembler.complete is False  # no message_stop / stop_reason seen
@@ -161,7 +161,7 @@ def test_display_streams_execution_waits() -> None:
     assert tool_use["input"] == {}  # partial JSON buffered but NOT applied — execution waits
 
     # Feeding the rest finalizes it: input parsed, message complete.
-    for event in brain.iter_sse_events(rest):
+    for event in sse.iter_sse_events(rest):
         assembler.feed(event)
     assert assembler.complete is True
     tool_use = next(b for b in _content(assembler.assembled()) if b["type"] == "tool_use")
@@ -171,5 +171,5 @@ def test_display_streams_execution_waits() -> None:
 @pytest.mark.parametrize("blank", [b"", b"   "])
 def test_iter_sse_events_tolerates_trailing_blank_frames(blank: bytes) -> None:
     # A trailing blank/whitespace frame (SSE streams end with a blank line) must not raise.
-    events = list(brain.iter_sse_events(FIXTURE.read_bytes() + b"\n\n" + blank))
+    events = list(sse.iter_sse_events(FIXTURE.read_bytes() + b"\n\n" + blank))
     assert events[-1]["type"] == "message_stop"

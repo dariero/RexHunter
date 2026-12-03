@@ -5,7 +5,8 @@ exposes `get` alone, so no code path builds a POST, the method a board's applica
 takes. Its transport is injected and has no default, so the client reaches only what its owner
 hands it: the in-process gym (`httpx2.ASGITransport`), or the network for the live boards
 (`board.live`). It follows no redirect and reads no proxy or certificate setting from the
-environment; the live boards' network transport, and its trust store, are `brain.live_transport`'s.
+environment; the live boards' network transport, and its trust store, are
+`provider.live_transport`'s.
 
 With `allowed_hosts` set, as the live client sets it, `get` refuses a URL whose scheme is not https,
 whose host is not in the set, or that carries userinfo or a port other than 443, with a fatal tool

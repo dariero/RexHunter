@@ -1,7 +1,7 @@
 """The tool seams a board tool builds on: a tool's view, its error bytes, its `retry-after`.
 
-A tool may register a view, and `brain.project_messages` renders each of its results through that
-view, again from the stored bytes on every brain call; a tool that registers none renders as
+A tool may register a view, and `conversation.project_messages` renders each of its results through
+that view, again from the stored bytes on every brain call; a tool that registers none renders as
 before, and a result that is not UTF-8 renders escaped instead of ending the run at the `<loop>`
 backstop. A ToolError carries the response bytes the tool got, stored on its ErrorEvent
 (invariant 6), and a RetryableToolError's `retry_after` sets the least wait before its retry, cut
@@ -21,7 +21,8 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, db, errors, loop
+from rexhunter import db, errors, loop
+from rexhunter.brain import adapter, presets
 from rexhunter.decisions import Brain, Decision, HuntComplete, ToolCallDecision
 from rexhunter.events import ErrorEvent, ToolResultEvent, TrajectoryEvent
 from rexhunter.loop import run_hunt
@@ -33,7 +34,7 @@ MockAnthropic = Callable[..., anthropic.AsyncAnthropic]
 BrainFactory = Callable[[Sequence[Decision]], Brain]
 type Row = tuple[str, str | None]
 
-MODEL = brain.SMOKE_MODEL
+MODEL = presets.SMOKE_MODEL
 POSTING = '{"title": "Café engineer ✓"}'.encode()
 NOT_UTF8 = b'{"title": "Caf\xe9 engineer"}'  # a lone 0xE9: Latin-1, not UTF-8
 
@@ -82,7 +83,7 @@ async def _adapter_hunt(
     conn = await db.connect(tmp_path / "rex.db")
     try:
         async with mock_anthropic(handler, api_key="offline") as client:
-            brain_for = brain.adapter_brain_for(client=client, model=MODEL, registry=reg)
+            brain_for = adapter.adapter_brain_for(client=client, model=MODEL, registry=reg)
             run_id = await run_hunt(
                 conn, territory="seams", brain=brain_for("seams"), registry=reg, max_iterations=3
             )

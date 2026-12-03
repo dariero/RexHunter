@@ -30,14 +30,13 @@ import certifi
 import httpx2
 import pytest
 
-from rexhunter import brain, hunt_smoke
-from rexhunter.brain import (
-    MESSAGES_URL,
-    SMOKE_MODEL,
-    adapter_brain_for,
-    build_tools,
-    parse_decision,
-)
+from rexhunter import hunt_smoke
+from rexhunter.brain import provider
+from rexhunter.brain.adapter import adapter_brain_for
+from rexhunter.brain.boundary import parse_decision
+from rexhunter.brain.conversation import build_tools
+from rexhunter.brain.presets import SMOKE_MODEL
+from rexhunter.brain.provider import MESSAGES_URL
 from rexhunter.decisions import HuntComplete, NeedsHelp, ToolCallDecision
 from rexhunter.events import BrainParseError, PostingRef
 from rexhunter.tools import ToolRegistry
@@ -231,7 +230,7 @@ def test_the_adapter_is_built_on_the_anthropic_sdk() -> None:
 
 
 def test_only_the_factory_builds_an_sdk_client() -> None:
-    # Every SDK client in src/ comes from brain.anthropic_client: a bare AsyncAnthropic elsewhere
+    # Every SDK client in src/ comes from provider.anthropic_client: a bare AsyncAnthropic elsewhere
     # would fall back to the SDK defaults (2 retries, an unpinned wire, redirects).
     src = Path(__file__).parents[1] / "src" / "rexhunter"
     builders = ("AsyncAnthropic(", "DefaultAsyncHttpxClient(")
@@ -241,7 +240,8 @@ def test_only_the_factory_builds_an_sdk_client() -> None:
         for line in path.read_text().splitlines()
         if any(b in line for b in builders)
     ]
-    assert hits == ["brain.py", "brain.py"]  # the factory's two constructor calls, nothing else
+    # the factory's two constructor calls, nothing else
+    assert hits == ["provider.py", "provider.py"]
 
 
 # ── the trust store stays HEAD's: certifi, not the system Keychain (W2.0 commit 5) ─────────────
@@ -278,7 +278,9 @@ async def test_the_factory_client_trusts_certifi_not_the_system_store(
     monkeypatch.delenv("SSL_CERT_FILE", raising=False)
     monkeypatch.delenv("SSL_CERT_DIR", raising=False)
     seen = _record_transport_verify(monkeypatch)
-    client = brain.anthropic_client("sk-test")  # the daemon's shape: the SDK builds the transport
+    client = provider.anthropic_client(
+        "sk-test"
+    )  # the daemon's shape: the SDK builds the transport
     await client.close()
     assert seen  # the SDK built its keep-alive transport
     for verify in seen:
@@ -291,7 +293,7 @@ def test_the_teed_entrypoints_live_transport_trusts_certifi(
     monkeypatch.delenv("SSL_CERT_FILE", raising=False)
     monkeypatch.delenv("SSL_CERT_DIR", raising=False)
     seen = _record_transport_verify(monkeypatch)
-    brain.live_transport()
+    provider.live_transport()
     assert len(seen) == 1
     _assert_certifi(seen[0])
 
@@ -305,7 +307,7 @@ def test_the_trust_store_honours_ssl_cert_file_like_httpx(
     bundle = tmp_path / "one.pem"
     bundle.write_text(one_cert)
     monkeypatch.setenv("SSL_CERT_FILE", str(bundle))
-    assert len(brain.tls_context().get_ca_certs()) == 1
+    assert len(provider.tls_context().get_ca_certs()) == 1
 
 
 def test_only_brain_builds_a_network_transport() -> None:
@@ -317,7 +319,7 @@ def test_only_brain_builds_a_network_transport() -> None:
         for line in path.read_text().splitlines()
         if "AsyncHTTPTransport(" in line
     ]
-    assert hits == ["brain.py"]
+    assert hits == ["provider.py"]
 
 
 # ── the wire stays pinned against the SDK's environment overrides (W2.0) ─────
@@ -546,7 +548,7 @@ async def test_the_pins_hold_when_the_sdk_changes_its_defaults(
     # what the SDK sends; without this, a patch that did nothing would leave the test green.
     async with anthropic.AsyncAnthropic(
         api_key="sk-test",
-        base_url=brain.ANTHROPIC_BASE_URL,
+        base_url=provider.ANTHROPIC_BASE_URL,
         http_client=anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler)),
     ) as bare:
         await hunt_smoke.count_tokens_preflight(bare, _sniff_registry())

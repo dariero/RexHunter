@@ -20,9 +20,10 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, db, scheduler, wiring
+from rexhunter import db, scheduler, wiring
 from rexhunter.board.score import RunScore, score_log
 from rexhunter.board.tools import GYM_SYSTEM_PROMPT, gym_seed
+from rexhunter.brain import presets, provider
 
 TERRITORIES = [
     "gym-greenhouse",
@@ -61,7 +62,7 @@ NEEDS_HELP_STREAM = b"".join(
         _sse(
             {
                 "type": "message_start",
-                "message": {"model": brain.SMOKE_MODEL, "content": [], "usage": {}},
+                "message": {"model": presets.SMOKE_MODEL, "content": [], "usage": {}},
             }
         ),
         _sse(
@@ -103,12 +104,12 @@ def _wave(monkeypatch: pytest.MonkeyPatch, *args: str) -> None:
 
 def _offline(monkeypatch: pytest.MonkeyPatch, handler: Handler) -> None:
     # The production client factory, over a MockTransport: what the wave would send, sent nowhere.
-    factory = brain.anthropic_client
+    factory = provider.anthropic_client
 
     def offline_client(api_key: str, *, timeout: float) -> anthropic.AsyncAnthropic:
         return factory(api_key, transport=httpx2.MockTransport(handler), timeout=timeout)
 
-    monkeypatch.setattr(brain, "anthropic_client", offline_client)
+    monkeypatch.setattr(provider, "anthropic_client", offline_client)
 
 
 def _runs(path: Path) -> list[tuple[str, str, str | None, float, int]]:
@@ -146,7 +147,7 @@ def test_the_wave_refuses_an_existing_db(
     taken.write_bytes(b"taken")
     monkeypatch.setenv("ANTHROPIC_API_KEY", DUMMY_KEY)
     monkeypatch.setenv("REXHUNTER_BRAIN", "live")
-    monkeypatch.setattr(brain, "anthropic_client", _reached)
+    monkeypatch.setattr(provider, "anthropic_client", _reached)
     monkeypatch.setattr(scheduler, "run_hunts", _reached)
 
     with pytest.raises(SystemExit) as refused:
@@ -170,7 +171,7 @@ def test_the_wave_refuses_an_abbreviated_mode(
     monkeypatch.setattr(eval_wave, "run_live_wave", _reached)
     monkeypatch.setattr(eval_wave, "count_first_bodies", _reached)
     monkeypatch.setattr(scheduler, "run_hunts", _reached)
-    monkeypatch.setattr(brain, "anthropic_client", _reached)
+    monkeypatch.setattr(provider, "anthropic_client", _reached)
 
     with pytest.raises(SystemExit) as refused:
         _wave(monkeypatch, "--db", str(tmp_path / "wave.db"), flag)
@@ -244,7 +245,7 @@ def test_the_baseline_wave_builds_no_client(
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("REXHUNTER_BRAIN", raising=False)
     monkeypatch.setattr(wiring, "paid_entry", _reached)
-    monkeypatch.setattr(brain, "anthropic_client", _reached)
+    monkeypatch.setattr(provider, "anthropic_client", _reached)
     monkeypatch.setattr(wiring, "select_brain_for", _reached)
     monkeypatch.setattr(anthropic, "AsyncAnthropic", _reached)
 
@@ -269,12 +270,12 @@ def test_the_wave_sends_the_daemons_first_request(
     _wave(monkeypatch, "--db", str(path))
 
     # One live call per territory (each asks for help), and no pre-flight.
-    assert [str(r.url) for r in sent] == [brain.MESSAGES_URL] * len(TERRITORIES)
+    assert [str(r.url) for r in sent] == [provider.MESSAGES_URL] * len(TERRITORIES)
     first: dict[str, bytes] = {}
     for request in sent:
         body = json.loads(request.content)
         assert body["system"] == GYM_SYSTEM_PROMPT
-        assert (body["thinking"], body["stream"]) == (brain.HUNT_THINKING, True)
+        assert (body["thinking"], body["stream"]) == (presets.HUNT_THINKING, True)
         assert body["cache_control"] == {"type": "ephemeral"}
         first[body["messages"][0]["content"]] = request.content
     assert set(first) == {gym_seed(t) for t in TERRITORIES}
@@ -347,7 +348,7 @@ def test_the_count_only_wave_counts_each_first_body(
     _wave(monkeypatch, "--db", str(path), "--count-only")
 
     # Nine counts, one per territory's first body, and no messages request at all.
-    assert [str(r.url) for r in sent] == [brain.COUNT_TOKENS_URL] * len(TERRITORIES)
+    assert [str(r.url) for r in sent] == [provider.COUNT_TOKENS_URL] * len(TERRITORIES)
     bodies = [json.loads(r.content) for r in sent]
     assert [b["messages"] for b in bodies] == [
         [{"role": "user", "content": gym_seed(t)}] for t in TERRITORIES

@@ -27,11 +27,12 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, cost, db
+from rexhunter import cost, db
 from rexhunter.board.catalogue import GYM_BOARDS, GYM_CATALOGUE
 from rexhunter.board.client import BoardClient
 from rexhunter.board.gym import build_gym
 from rexhunter.board.tools import GYM_SYSTEM_PROMPT, build_registry, gym_seed
+from rexhunter.brain import adapter, presets, sse
 from rexhunter.events import (
     BrainExchangeEvent,
     ErrorEvent,
@@ -498,8 +499,8 @@ def _streams(run: Run) -> list[bytes]:
 
 
 def _assemble(raw: bytes) -> dict[str, Any]:
-    assembler = brain.StreamAssembler()
-    for event in brain.iter_sse_events(raw):
+    assembler = sse.StreamAssembler()
+    for event in sse.iter_sse_events(raw):
         assembler.feed(event)
     return assembler.assembled()
 
@@ -529,12 +530,12 @@ async def _replay(run: Run, db_path: Path, mock_anthropic: MockAnthropic) -> Rep
         registry = build_registry(board_client, GYM_BOARDS)
         # The daemon's live brain on the gym (`wiring.select_brain_for` with the gym prompt and
         # seed), on the recorded model.
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client,
             model=RECORDED_MODEL,
             registry=registry,
-            max_tokens=brain.HUNT_MAX_TOKENS,
-            thinking=brain.HUNT_THINKING,
+            max_tokens=presets.HUNT_MAX_TOKENS,
+            thinking=presets.HUNT_THINKING,
             stream=True,
             system=GYM_SYSTEM_PROMPT,
             seed=gym_seed,

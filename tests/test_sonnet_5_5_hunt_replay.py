@@ -29,7 +29,8 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, cost, db, hunt_smoke, stub
+from rexhunter import cost, db, hunt_smoke, stub
+from rexhunter.brain import adapter, boundary, conversation
 from rexhunter.decisions import NeedsHelp, ToolCallDecision
 from rexhunter.events import (
     BrainExchangeEvent,
@@ -108,7 +109,7 @@ async def _replay(
     reg = ToolRegistry()
     reg.tool(sniff)
     async with mock_anthropic(_replay_handler(requests), api_key="replay") as client:
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client,
             model=RECORDED_MODEL,
             registry=reg,
@@ -183,7 +184,7 @@ def test_the_recorded_responses_carry_the_facts_the_replay_relies_on() -> None:
 
 
 def test_fixtures_round_trip_through_parse_decision() -> None:
-    decisions = [brain.parse_decision(f.read_bytes()) for f in FIXTURES]
+    decisions = [boundary.parse_decision(f.read_bytes()) for f in FIXTURES]
     for decision, f, (tool_use_id, name, tool_input) in zip(
         decisions[:2], FIXTURES[:2], TOOL_USES[:2], strict=True
     ):
@@ -301,4 +302,4 @@ async def test_the_replay_sends_the_live_tool_description() -> None:
     # description the model reads; a replay that registers another sends a different `tools`.
     reg = ToolRegistry()
     reg.tool(sniff)
-    assert brain.build_tools(reg) == brain.build_tools(stub.build_registry())
+    assert conversation.build_tools(reg) == conversation.build_tools(stub.build_registry())

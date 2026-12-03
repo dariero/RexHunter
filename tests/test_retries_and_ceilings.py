@@ -28,7 +28,7 @@ in-run reads never leave a statement open, the cancel always propagates, and `_b
 never swallows an exception while it is being cancelled.
 
 Every response is built here from literals; nothing under tests/fixtures/ is read or written. The
-request model is `brain.SMOKE_MODEL`. Zero network: a `MockTransport` answers every call.
+request model is `presets.SMOKE_MODEL`. Zero network: a `MockTransport` answers every call.
 """
 
 import asyncio
@@ -44,7 +44,8 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, cost, db, loop, scheduler
+from rexhunter import cost, db, loop, scheduler
+from rexhunter.brain import adapter, presets, provider
 from rexhunter.decisions import (
     Brain,
     Context,
@@ -65,7 +66,7 @@ MockAnthropic = Callable[..., anthropic.AsyncAnthropic]
 Respond = Callable[[httpx2.Request], httpx2.Response]
 BrainFactory = Callable[[Sequence[Decision]], Brain]
 
-MODEL = brain.SMOKE_MODEL
+MODEL = presets.SMOKE_MODEL
 RETRY_BUDGET = 2  # run_hunt's default, passed explicitly: a retried call makes 3 requests
 MALFORMED = ("aborted", "malformed provider response")
 BRAIN_CALL_FAILED = ("aborted", "brain call failed")
@@ -235,11 +236,11 @@ async def _hunt(
     db_path = tmp_path / "rex.db"
     reg = _registry()
     async with mock_anthropic(handler, api_key="offline") as client:
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client,
             model=MODEL,
             registry=reg,
-            thinking=brain.HUNT_THINKING if stream else None,
+            thinking=presets.HUNT_THINKING if stream else None,
             stream=stream,
         )
         conn = await db.connect(db_path)
@@ -476,7 +477,7 @@ async def test_a_refused_turn_whose_count_cannot_be_priced_is_not_counted(
 ) -> None:
     # A count the fold cannot price (its float overflows) must not reach the log: every later fold
     # would raise, the run's ceiling check and the daemon's launch gate with it. Since W3.4 the
-    # bound (`brain.MAX_TOKEN_COUNT`) stops it.
+    # bound (`boundary.MAX_TOKEN_COUNT`) stops it.
     usage = {"input_tokens": int("9" * 400), "output_tokens": 20}
     body = _plain("max_tokens", [SNIFF], usage=usage)
     hunt = await _hunt(tmp_path, mock_anthropic, _ok(body), stream=False)
@@ -704,8 +705,8 @@ async def test_the_daemon_ceiling_stops_a_retried_call_between_attempts(
 
     reg = _registry()
     async with mock_anthropic(handler, api_key="offline") as client:
-        brain_for = brain.adapter_brain_for(
-            client=client, model=MODEL, registry=reg, thinking=brain.HUNT_THINKING, stream=True
+        brain_for = adapter.adapter_brain_for(
+            client=client, model=MODEL, registry=reg, thinking=presets.HUNT_THINKING, stream=True
         )
         run_ids = await scheduler.run_hunts(
             db_path,
@@ -1060,7 +1061,7 @@ async def test_a_cancel_during_a_wait_ends_the_run_as_daemon_shutdown(
     reg.tool(flaky)
     async with mock_anthropic(_status(503), api_key="offline") as client:
         if where == "brain":
-            hunt_brain = brain.adapter_brain_for(client=client, model=MODEL, registry=reg)("g")
+            hunt_brain = adapter.adapter_brain_for(client=client, model=MODEL, registry=reg)("g")
         else:
             hunt_brain = scripted_brain([ToolCallDecision(tool="flaky", args={})])
         conn = await db.connect(db_path)
@@ -1118,7 +1119,9 @@ async def test_spend_committed_during_the_wait_stops_the_retry(
             run_id = await run_hunt(
                 conn,
                 territory="mock-gym",
-                brain=brain.adapter_brain_for(client=client, model=MODEL, registry=reg)("mock-gym"),
+                brain=adapter.adapter_brain_for(client=client, model=MODEL, registry=reg)(
+                    "mock-gym"
+                ),
                 registry=reg,
                 retry_budget=RETRY_BUDGET,
                 max_iterations=3,
@@ -1133,7 +1136,7 @@ async def test_spend_committed_during_the_wait_stops_the_retry(
 
 def _status_error(retry_after: str | None) -> anthropic.APIStatusError:
     headers = {} if retry_after is None else {"retry-after": retry_after}
-    request = httpx2.Request("POST", brain.MESSAGES_URL)
+    request = httpx2.Request("POST", provider.MESSAGES_URL)
     response = httpx2.Response(429, headers=headers, request=request)
     return anthropic.APIStatusError("http 429", response=response, body=None)
 
@@ -1155,7 +1158,7 @@ def test_retry_after_is_read_as_finite_non_negative_seconds() -> None:
         "3.5": 3.5,
         "30": 30.0,
     }
-    got = {value: brain.brain_call_error(_status_error(value)).retry_after for value in cases}
+    got = {value: adapter.brain_call_error(_status_error(value)).retry_after for value in cases}
     assert got == cases
 
 

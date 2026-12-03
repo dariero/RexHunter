@@ -18,7 +18,8 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, hunt_smoke, hunt_smoke_thinking, stub
+from rexhunter import hunt_smoke, hunt_smoke_thinking, stub
+from rexhunter.brain import presets, provider
 
 NEEDS_HELP: dict[str, Any] = {
     "type": "tool_use",
@@ -34,7 +35,7 @@ def _plain_reply() -> bytes:
             "id": "msg_1",
             "type": "message",
             "role": "assistant",
-            "model": brain.SMOKE_MODEL,
+            "model": presets.SMOKE_MODEL,
             "stop_reason": "tool_use",
             "stop_sequence": None,
             "content": [NEEDS_HELP],
@@ -49,7 +50,7 @@ def _frame(data: dict[str, Any]) -> str:
 
 def _stream_reply() -> bytes:
     start: dict[str, Any] = {
-        "model": brain.SMOKE_MODEL,
+        "model": presets.SMOKE_MODEL,
         "content": [],
         "usage": {"input_tokens": 10},
     }
@@ -76,7 +77,7 @@ class _Recorder:
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
-        if str(request.url) == brain.COUNT_TOKENS_URL:
+        if str(request.url) == provider.COUNT_TOKENS_URL:
             return httpx2.Response(200, json={"input_tokens": 7})
         return httpx2.Response(200, content=self._reply)
 
@@ -88,7 +89,7 @@ def _reached(*_args: Any, **_kwargs: Any) -> NoReturn:
 def _thinking_of(module: ModuleType) -> dict[str, Any]:
     if module is hunt_smoke_thinking:
         return hunt_smoke_thinking.THINKING
-    return brain.thinking_floor(brain.SMOKE_MODEL)  # the plain hunt sends the model's floor
+    return presets.thinking_floor(presets.SMOKE_MODEL)  # the plain hunt sends the model's floor
 
 
 HARNESSES = [
@@ -112,7 +113,7 @@ async def test_each_harness_sends_its_own_request_shape(
             "offline-key", inner=httpx2.MockTransport(record), fixture_dir=fixture_dir
         )
     else:
-        monkeypatch.setattr(brain, "live_transport", lambda: httpx2.MockTransport(record))
+        monkeypatch.setattr(provider, "live_transport", lambda: httpx2.MockTransport(record))
         monkeypatch.setattr(
             hunt_smoke,
             "write_fixtures",
@@ -121,8 +122,8 @@ async def test_each_harness_sends_its_own_request_shape(
         await hunt_smoke.run_live_hunt("offline-key")
 
     preflight, first = record.requests  # the hunt asks for help on its first call
-    assert str(preflight.url) == brain.COUNT_TOKENS_URL
-    assert str(first.url) == brain.MESSAGES_URL
+    assert str(preflight.url) == provider.COUNT_TOKENS_URL
+    assert str(first.url) == provider.MESSAGES_URL
     sent = json.loads(first.content)
     unsent = ("max_tokens", "stream")
     assert json.loads(preflight.content) == {k: v for k, v in sent.items() if k not in unsent}
@@ -139,7 +140,7 @@ def test_count_only_sends_the_preflight_alone(
     module: ModuleType, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     record = _Recorder(b"")
-    factory = brain.anthropic_client  # the real one, captured before it is patched below
+    factory = provider.anthropic_client  # the real one, captured before it is patched below
 
     def offline_client(
         api_key: str, *, transport: object = None, timeout: float = 120.0
@@ -150,13 +151,13 @@ def test_count_only_sends_the_preflight_alone(
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-real")
     monkeypatch.delenv("REXHUNTER_BRAIN", raising=False)
     monkeypatch.setattr(sys, "argv", [module.__name__, "--count-only"])
-    monkeypatch.setattr(brain, "anthropic_client", offline_client)
-    monkeypatch.setattr(brain, "live_transport", _reached)
+    monkeypatch.setattr(provider, "anthropic_client", offline_client)
+    monkeypatch.setattr(provider, "live_transport", _reached)
     monkeypatch.setattr(module, "run_live_hunt", _reached)
     module.main()
 
     (request,) = record.requests
-    assert str(request.url) == brain.COUNT_TOKENS_URL
+    assert str(request.url) == provider.COUNT_TOKENS_URL
     body = json.loads(request.content)
     assert body["thinking"] == _thinking_of(module)
     assert "max_tokens" not in body

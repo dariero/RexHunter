@@ -23,7 +23,8 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, db
+from rexhunter import db
+from rexhunter.brain import adapter, presets
 from rexhunter.events import ThinkingDelta, ToolCallEvent
 from rexhunter.hub import Envelope, Hub
 from rexhunter.loop import run_hunt
@@ -150,9 +151,9 @@ def _drain(queue: object) -> list[Envelope]:
 async def _run(db_path: Path, hub: Hub, mock_anthropic: MockAnthropic) -> str:
     reg = _sniff_registry()
     async with mock_anthropic(_streaming_handler([CALL1, CALL2]), api_key="relay") as client:
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client,
-            model=brain.SMOKE_MODEL,
+            model=presets.SMOKE_MODEL,
             registry=reg,
             thinking={"type": "adaptive", "display": "summarized"},
             stream=True,

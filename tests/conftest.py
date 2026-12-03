@@ -4,7 +4,8 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, loop
+from rexhunter import loop
+from rexhunter.brain import provider
 from rexhunter.decisions import Brain, Decision, ThinkingSink
 from rexhunter.events import TrajectoryEvent
 
@@ -59,7 +60,7 @@ def scripted_brain() -> Callable[[Sequence[Decision]], Brain]:
 @pytest.fixture
 def mock_anthropic() -> MockAnthropic:
     """Factory for the adapter's test seam (W2.0): the PRODUCTION SDK client from
-    `brain.anthropic_client` (max_retries=0, the pinned wire, no redirects), over an httpx2
+    `provider.anthropic_client` (max_retries=0, the pinned wire, no redirects), over an httpx2
     transport. Pass a handler (wrapped in a `MockTransport`, zero network) or a ready transport
     (e.g. a capturing tee). Only the transport is injected: the factory builds the http client
     itself, exactly as it does for the daemon, so a test sees what the daemon would send and a
@@ -73,6 +74,6 @@ def mock_anthropic() -> MockAnthropic:
             if isinstance(handler, httpx2.AsyncBaseTransport)
             else httpx2.MockTransport(handler)
         )
-        return brain.anthropic_client(api_key, transport=transport)
+        return provider.anthropic_client(api_key, transport=transport)
 
     return make

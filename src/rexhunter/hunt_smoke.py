@@ -29,7 +29,8 @@ import aiosqlite
 import anthropic
 import httpx2
 
-from rexhunter import brain, cost, db, stub, wiring
+from rexhunter import cost, db, stub, wiring
+from rexhunter.brain import adapter, conversation, presets, provider
 from rexhunter.loop import run_hunt
 from rexhunter.tools import ToolRegistry
 
@@ -49,7 +50,7 @@ def _hunt_body(
     *,
     territory: str = TERRITORY,
     thinking: dict[str, Any] | None = None,
-    system: str = brain.HUNT_SYSTEM_PROMPT,
+    system: str = presets.HUNT_SYSTEM_PROMPT,
     seed: Callable[[str], str] | None = None,
     prompt_cache: bool = False,
 ) -> dict[str, Any]:
@@ -58,24 +59,24 @@ def _hunt_body(
     `thinking` None is the adapter's default, the model's floor, by the same lookup; the
     pre-flight drops `max_tokens`, so the thinking hunt's larger budget needs no parameter.
     `system` and `seed` default to the sniff hunt's, as the adapter's do; a gym hunt passes the
-    gym's (`board.tools`). `prompt_cache` adds the live brain's `brain.PROMPT_CACHE` (`P5.1`), so
+    gym's (`board.tools`). `prompt_cache` adds the live brain's `presets.PROMPT_CACHE` (`P5.1`), so
     the wave's pre-flight counts the body the live wave sends; off, the body is the one before."""
     # A seed of None leaves `project_messages` its own default, the sniff hunt's directive, which
     # this module cannot name.
     messages = (
-        brain.project_messages(territory, [])
+        conversation.project_messages(territory, [])
         if seed is None
-        else brain.project_messages(territory, [], seed=seed)
+        else conversation.project_messages(territory, [], seed=seed)
     )
-    return brain.build_request_body(
-        model=brain.SMOKE_MODEL,
+    return conversation.build_request_body(
+        model=presets.SMOKE_MODEL,
         max_tokens=HUNT_MAX_TOKENS,
         messages=messages,
-        tools=brain.build_tools(registry),
+        tools=conversation.build_tools(registry),
         system=system,
-        thinking=brain.thinking_floor(brain.SMOKE_MODEL) if thinking is None else thinking,
-        tool_choice=brain.HUNT_TOOL_CHOICE,
-        cache_control=brain.PROMPT_CACHE if prompt_cache else None,
+        thinking=presets.thinking_floor(presets.SMOKE_MODEL) if thinking is None else thinking,
+        tool_choice=presets.HUNT_TOOL_CHOICE,
+        cache_control=presets.PROMPT_CACHE if prompt_cache else None,
     )
 
 
@@ -85,7 +86,7 @@ async def count_tokens_preflight(
     *,
     territory: str = TERRITORY,
     thinking: dict[str, Any] | None = None,
-    system: str = brain.HUNT_SYSTEM_PROMPT,
+    system: str = presets.HUNT_SYSTEM_PROMPT,
     seed: Callable[[str], str] | None = None,
     prompt_cache: bool = False,
 ) -> int:
@@ -245,13 +246,15 @@ async def run_capped_hunt(
     W3.3 that DB holds every attempt's request and response bytes.
     """
     registry = stub.build_registry()
-    tee = CapturingTransport(inner or brain.live_transport(), brain.MESSAGES_URL)
-    async with brain.anthropic_client(api_key, transport=tee, timeout=client_timeout_s) as client:
+    tee = CapturingTransport(inner or provider.live_transport(), provider.MESSAGES_URL)
+    async with provider.anthropic_client(
+        api_key, transport=tee, timeout=client_timeout_s
+    ) as client:
         n_in = await preflight(client, registry)
         print(f"[preflight] count_tokens OK — input_tokens={n_in}")
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client,
-            model=brain.SMOKE_MODEL,
+            model=presets.SMOKE_MODEL,
             registry=registry,
             max_tokens=max_tokens,
             thinking=thinking,
@@ -334,7 +337,7 @@ def run_main(*, preflight: Preflight, run_live: Callable[[str], Awaitable[object
 
     async def _go() -> None:
         if count_only:
-            async with brain.anthropic_client(api_key, timeout=120.0) as client:
+            async with provider.anthropic_client(api_key, timeout=120.0) as client:
                 n = await preflight(client, stub.build_registry())
             print(f"[count-only] input_tokens={n} — validated, NO paid call made.")
             return

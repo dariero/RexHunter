@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 
 from rexhunter import db
-from rexhunter.brain import parse_decision
+from rexhunter.brain.boundary import parse_decision
 from rexhunter.decisions import HuntComplete, NeedsHelp, ToolCallDecision
 from rexhunter.events import (
     BrainParseError,

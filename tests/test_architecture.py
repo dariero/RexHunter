@@ -19,7 +19,7 @@ import pytest
 
 SRC = Path(__file__).parent.parent / "src" / "rexhunter"
 CONTRACTS = ("events", "errors", "decisions", "parking")
-ADAPTERS = [*sorted((SRC / "board").rglob("*.py")), SRC / "brain.py"]
+ADAPTERS = [*sorted((SRC / "board").rglob("*.py")), *sorted((SRC / "brain").rglob("*.py"))]
 # The engine and what composes it: no adapter imports one.
 ABOVE_THE_ADAPTERS = {"loop", "scheduler", "stub", "server", "wiring"}
 # The adapters, what composes the loop and what drives it: the loop imports none.

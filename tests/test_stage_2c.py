@@ -31,7 +31,8 @@ import httpx2
 import pytest
 from pydantic import ValidationError
 
-from rexhunter import brain, cost, db, hunt_smoke, stub, wiring
+from rexhunter import cost, db, hunt_smoke, stub, wiring
+from rexhunter.brain import adapter, conversation, presets, provider
 from rexhunter.decisions import Context, Decision, ThinkingSink
 from rexhunter.errors import BrainCallError
 from rexhunter.events import (
@@ -85,7 +86,7 @@ def test_context_projects_to_a_valid_messages_array() -> None:
             tool_use_id="toolu_X",
         ),
     ]
-    messages = brain.project_messages("acme", context)
+    messages = conversation.project_messages("acme", context)
 
     # The seed directive is the first (user) turn — territory named, tools offered.
     assert messages[0]["role"] == "user"
@@ -113,7 +114,7 @@ def test_projection_maps_a_fatal_tool_error_to_an_is_error_result() -> None:
         ToolCallEvent(tool="sniff", raw_request=b'{"prey": "acme"}', tool_use_id="toolu_Y"),
         ErrorEvent(tool="sniff", retryable=False, error="boom", raw_request=b'{"prey": "acme"}'),
     ]
-    messages = brain.project_messages("acme", context)
+    messages = conversation.project_messages("acme", context)
     tool_result = messages[2]["content"][0]
     assert tool_result["type"] == "tool_result"
     assert (
@@ -131,7 +132,7 @@ def test_projection_skips_retryable_and_brain_loop_errors() -> None:
         ),
         ErrorEvent(tool="<brain>", retryable=True, error="429", raw_request=b""),
     ]
-    messages = brain.project_messages("a", context)
+    messages = conversation.project_messages("a", context)
     # seed + assistant(tool_use) + user(tool_result success). The retryable retry error is
     # superseded by the success; the <brain> error is not a conversation turn — both skipped.
     assert [m["role"] for m in messages] == ["user", "assistant", "user"]
@@ -143,23 +144,23 @@ def test_projection_skips_retryable_and_brain_loop_errors() -> None:
 
 
 def test_hunt_system_prompt_is_a_module_constant() -> None:
-    assert isinstance(brain.HUNT_SYSTEM_PROMPT, str) and brain.HUNT_SYSTEM_PROMPT.strip()
+    assert isinstance(presets.HUNT_SYSTEM_PROMPT, str) and presets.HUNT_SYSTEM_PROMPT.strip()
 
 
 def test_build_request_body_threads_system_and_omits_it_when_absent() -> None:
-    tools = brain.build_tools(_sniff_registry())
+    tools = conversation.build_tools(_sniff_registry())
     msgs = [{"role": "user", "content": "hi"}]
-    with_system = brain.build_request_body(
-        model=brain.SMOKE_MODEL,
+    with_system = conversation.build_request_body(
+        model=presets.SMOKE_MODEL,
         max_tokens=1024,
         messages=msgs,
         tools=tools,
-        system=brain.HUNT_SYSTEM_PROMPT,
+        system=presets.HUNT_SYSTEM_PROMPT,
     )
-    assert with_system["system"] == brain.HUNT_SYSTEM_PROMPT
+    assert with_system["system"] == presets.HUNT_SYSTEM_PROMPT
     # Omitted when not passed → the 2b smoke request shape (and its guard test) stays green.
-    without = brain.build_request_body(
-        model=brain.SMOKE_MODEL, max_tokens=1024, messages=msgs, tools=tools
+    without = conversation.build_request_body(
+        model=presets.SMOKE_MODEL, max_tokens=1024, messages=msgs, tools=tools
     )
     assert "system" not in without and "thinking" not in without
 
@@ -174,13 +175,13 @@ async def test_adapter_sends_system_prompt_and_disables_thinking(
         return httpx2.Response(200, content=FIXTURE.read_bytes())
 
     async with mock_anthropic(handler) as client:
-        brain_for = brain.adapter_brain_for(
-            client=client, model=brain.SMOKE_MODEL, registry=_sniff_registry()
+        brain_for = adapter.adapter_brain_for(
+            client=client, model=presets.SMOKE_MODEL, registry=_sniff_registry()
         )
         await brain_for("mock-gym")([], _drop)
 
     body = json.loads(captured["req"].content)
-    assert body["system"] == brain.HUNT_SYSTEM_PROMPT
+    assert body["system"] == presets.HUNT_SYSTEM_PROMPT
     # The thinking-off hunt sends the live model's lowest setting (W2.2): on Sonnet 5.5 that is
     # `between_tools`, since it rejects `disabled` with a 400.
     assert body["thinking"] == {"type": "between_tools"}
@@ -191,9 +192,9 @@ async def test_adapter_sends_system_prompt_and_disables_thinking(
 
 # W2.0: the brain's transport failures reach the loop only as the adapter's BrainCallError, so
 # the taxonomy cases move onto the adapter's mapping, with the same cases and the same verdicts:
-# the SDK error (or bare transport error) -> brain.brain_call_error -> the loop's classify.
+# the SDK error (or bare transport error) -> adapter.brain_call_error -> the loop's classify.
 
-_REQ = httpx2.Request("POST", brain.MESSAGES_URL)
+_REQ = httpx2.Request("POST", provider.MESSAGES_URL)
 
 
 def _sdk_status_error(code: int) -> anthropic.APIStatusError:
@@ -215,17 +216,17 @@ def test_the_adapter_maps_transport_errors_to_retryable() -> None:
     connect_timeout = _sdk_connection_error(httpx2.ConnectTimeout("slow", request=_REQ))
     read_timeout = _sdk_connection_error(httpx2.ReadTimeout("slow", request=_REQ))
     connect_error = _sdk_connection_error(httpx2.ConnectError("refused", request=_REQ))
-    assert classify(brain.brain_call_error(connect_timeout)) is True
-    assert classify(brain.brain_call_error(read_timeout)) is True
-    assert classify(brain.brain_call_error(connect_error)) is True
+    assert classify(adapter.brain_call_error(connect_timeout)) is True
+    assert classify(adapter.brain_call_error(read_timeout)) is True
+    assert classify(adapter.brain_call_error(connect_error)) is True
 
 
 def test_the_adapter_maps_429_and_5xx_to_retryable_and_4xx_to_fatal() -> None:
-    assert classify(brain.brain_call_error(_sdk_status_error(429))) is True
-    assert classify(brain.brain_call_error(_sdk_status_error(503))) is True
-    assert classify(brain.brain_call_error(_sdk_status_error(500))) is True
-    assert classify(brain.brain_call_error(_sdk_status_error(400))) is False
-    assert classify(brain.brain_call_error(_sdk_status_error(404))) is False
+    assert classify(adapter.brain_call_error(_sdk_status_error(429))) is True
+    assert classify(adapter.brain_call_error(_sdk_status_error(503))) is True
+    assert classify(adapter.brain_call_error(_sdk_status_error(500))) is True
+    assert classify(adapter.brain_call_error(_sdk_status_error(400))) is False
+    assert classify(adapter.brain_call_error(_sdk_status_error(404))) is False
 
 
 def test_classify_parse_and_validation_errors_are_fatal() -> None:
@@ -254,7 +255,9 @@ async def test_brain_retries_a_transient_5xx_then_aborts(
     # → _call_brain retries within budget, tags "<brain>", captures the body, then aborts.
     reg = _sniff_registry()
     async with mock_anthropic(_status_handler(503, b"upstream unavailable")) as client:
-        brain_for = brain.adapter_brain_for(client=client, model=brain.SMOKE_MODEL, registry=reg)
+        brain_for = adapter.adapter_brain_for(
+            client=client, model=presets.SMOKE_MODEL, registry=reg
+        )
         conn = await db.connect(tmp_path / "rex.db")
         try:
             run_id = await run_hunt(
@@ -287,7 +290,9 @@ async def test_brain_4xx_is_fatal_without_retry(
 ) -> None:
     reg = _sniff_registry()
     async with mock_anthropic(_status_handler(400, b"bad request")) as client:
-        brain_for = brain.adapter_brain_for(client=client, model=brain.SMOKE_MODEL, registry=reg)
+        brain_for = adapter.adapter_brain_for(
+            client=client, model=presets.SMOKE_MODEL, registry=reg
+        )
         conn = await db.connect(tmp_path / "rex.db")
         try:
             run_id = await run_hunt(
@@ -399,11 +404,11 @@ async def test_a_transport_error_mid_stream_is_retried_as_a_brain_error(
         return httpx2.Response(200, stream=_ResetMidStream())
 
     async with mock_anthropic(handler) as client:
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client,
-            model=brain.SMOKE_MODEL,
+            model=presets.SMOKE_MODEL,
             registry=reg,
-            thinking=brain.HUNT_THINKING,
+            thinking=presets.HUNT_THINKING,
             stream=True,
         )
         errors, row = await _hunt_errors(tmp_path / "rex.db", brain_for("mock-gym"))
@@ -420,8 +425,8 @@ async def test_a_5xx_makes_exactly_retry_budget_plus_one_requests(
     retry_budget = 2  # the budget _hunt_errors runs with
     seen: list[httpx2.Request] = []
     async with mock_anthropic(_status_handler(503, b"upstream unavailable", seen)) as client:
-        brain_for = brain.adapter_brain_for(
-            client=client, model=brain.SMOKE_MODEL, registry=_sniff_registry()
+        brain_for = adapter.adapter_brain_for(
+            client=client, model=presets.SMOKE_MODEL, registry=_sniff_registry()
         )
         errors, row = await _hunt_errors(tmp_path / "rex.db", brain_for("mock-gym"))
     assert len(seen) == retry_budget + 1
@@ -447,15 +452,15 @@ async def test_a_redirect_is_never_followed(
         return httpx2.Response(200, content=FIXTURE.read_bytes())  # reached only if followed
 
     async with mock_anthropic(handler) as client:
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client,
-            model=brain.SMOKE_MODEL,
+            model=presets.SMOKE_MODEL,
             registry=_sniff_registry(),
-            thinking=brain.HUNT_THINKING if stream else None,
+            thinking=presets.HUNT_THINKING if stream else None,
             stream=stream,
         )
         errors, row = await _hunt_errors(tmp_path / "rex.db", brain_for("mock-gym"))
-    assert seen == [brain.MESSAGES_URL]  # one request, never re-sent to another origin
+    assert seen == [provider.MESSAGES_URL]  # one request, never re-sent to another origin
     assert len(errors) == 1
     assert errors[0].tool == "<brain>" and errors[0].retryable is False
     assert errors[0].raw_response == b"moved"
@@ -477,15 +482,15 @@ async def test_a_redirect_with_an_unparseable_location_is_one_fatal_error(
         return httpx2.Response(307, headers={"location": "http://[::1/"}, content=b"moved")
 
     async with mock_anthropic(handler) as client:
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client,
-            model=brain.SMOKE_MODEL,
+            model=presets.SMOKE_MODEL,
             registry=_sniff_registry(),
-            thinking=brain.HUNT_THINKING if stream else None,
+            thinking=presets.HUNT_THINKING if stream else None,
             stream=stream,
         )
         errors, row = await _hunt_errors(tmp_path / "rex.db", brain_for("mock-gym"))
-    assert seen == [brain.MESSAGES_URL]  # one request, never re-sent
+    assert seen == [provider.MESSAGES_URL]  # one request, never re-sent
     assert len(errors) == 1
     assert errors[0].tool == "<brain>" and errors[0].retryable is False
     assert errors[0].raw_response == b"moved"
@@ -525,8 +530,8 @@ async def test_a_connection_failure_before_the_response_is_retried(
         raise make_error(request)
 
     async with mock_anthropic(handler) as client:
-        brain_for = brain.adapter_brain_for(
-            client=client, model=brain.SMOKE_MODEL, registry=_sniff_registry()
+        brain_for = adapter.adapter_brain_for(
+            client=client, model=presets.SMOKE_MODEL, registry=_sniff_registry()
         )
         errors, row = await _hunt_errors(tmp_path / "rex.db", brain_for("mock-gym"))
     assert len(errors) == 3
@@ -556,8 +561,8 @@ async def test_a_non_network_failure_inside_the_sdk_send_reaches_the_loop_backst
         raise make_error(request)
 
     async with mock_anthropic(handler) as client:
-        brain_for = brain.adapter_brain_for(
-            client=client, model=brain.SMOKE_MODEL, registry=_sniff_registry()
+        brain_for = adapter.adapter_brain_for(
+            client=client, model=presets.SMOKE_MODEL, registry=_sniff_registry()
         )
         errors, row = await _hunt_errors(tmp_path / "rex.db", brain_for("mock-gym"))
     assert len(seen) == 1
@@ -573,11 +578,11 @@ async def test_429_and_529_are_retried_on_both_paths(
     code: int, stream: bool, tmp_path: Path, mock_anthropic: MockAnthropic
 ) -> None:
     async with mock_anthropic(_status_handler(code, b"slow down")) as client:
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client,
-            model=brain.SMOKE_MODEL,
+            model=presets.SMOKE_MODEL,
             registry=_sniff_registry(),
-            thinking=brain.HUNT_THINKING if stream else None,
+            thinking=presets.HUNT_THINKING if stream else None,
             stream=stream,
         )
         errors, row = await _hunt_errors(tmp_path / "rex.db", brain_for("mock-gym"))
@@ -604,7 +609,9 @@ async def test_cost_ceiling_aborts_before_the_next_brain_call(
 ) -> None:
     reg = _sniff_registry()
     async with mock_anthropic(_fixture_handler()) as client:
-        brain_for = brain.adapter_brain_for(client=client, model=brain.SMOKE_MODEL, registry=reg)
+        brain_for = adapter.adapter_brain_for(
+            client=client, model=presets.SMOKE_MODEL, registry=reg
+        )
         conn = await db.connect(tmp_path / "rex.db")
         try:
             run_id = await run_hunt(
@@ -637,7 +644,9 @@ async def test_high_ceiling_falls_back_to_max_iterations(
     # under a slack ceiling is still bounded by the existing max-iterations breaker.
     reg = _sniff_registry()
     async with mock_anthropic(_fixture_handler()) as client:
-        brain_for = brain.adapter_brain_for(client=client, model=brain.SMOKE_MODEL, registry=reg)
+        brain_for = adapter.adapter_brain_for(
+            client=client, model=presets.SMOKE_MODEL, registry=reg
+        )
         conn = await db.connect(tmp_path / "rex.db")
         try:
             run_id = await run_hunt(
@@ -702,7 +711,7 @@ async def test_the_live_client_comes_from_the_factory(monkeypatch: pytest.Monkey
     assert client is not None
     try:
         assert client.max_retries == 0
-        assert str(client.base_url) == brain.ANTHROPIC_BASE_URL
+        assert str(client.base_url) == provider.ANTHROPIC_BASE_URL
         assert client.default_headers["Authorization"] == "Bearer sk-test-not-real"
         assert isinstance(client.default_headers["x-api-key"], anthropic.Omit)
         assert client.default_headers["anthropic-version"] == "2026-10-21"
@@ -724,8 +733,8 @@ async def _capture_adapter_body(
         return httpx2.Response(200, content=FIXTURE.read_bytes())
 
     async with mock_anthropic(handler) as client:
-        brain_for = brain.adapter_brain_for(
-            client=client, model=brain.SMOKE_MODEL, registry=registry
+        brain_for = adapter.adapter_brain_for(
+            client=client, model=presets.SMOKE_MODEL, registry=registry
         )
         await brain_for(territory)([], _drop)
     return captured["body"]
@@ -749,19 +758,19 @@ async def test_the_plain_request_sends_no_stream_key(mock_anthropic: MockAnthrop
 
 def test_build_request_body_omits_tool_choice_when_absent() -> None:
     msgs = [{"role": "user", "content": "hi"}]
-    tools = brain.build_tools(_sniff_registry())
-    without = brain.build_request_body(
-        model=brain.SMOKE_MODEL, max_tokens=1024, messages=msgs, tools=tools
+    tools = conversation.build_tools(_sniff_registry())
+    without = conversation.build_request_body(
+        model=presets.SMOKE_MODEL, max_tokens=1024, messages=msgs, tools=tools
     )
     assert "tool_choice" not in without  # 2b smoke shape unchanged
-    with_tc = brain.build_request_body(
-        model=brain.SMOKE_MODEL,
+    with_tc = conversation.build_request_body(
+        model=presets.SMOKE_MODEL,
         max_tokens=1024,
         messages=msgs,
         tools=tools,
-        tool_choice=brain.HUNT_TOOL_CHOICE,
+        tool_choice=presets.HUNT_TOOL_CHOICE,
     )
-    assert with_tc["tool_choice"] == brain.HUNT_TOOL_CHOICE
+    assert with_tc["tool_choice"] == presets.HUNT_TOOL_CHOICE
 
 
 async def test_count_tokens_preflight_posts_exact_payload_and_returns_count(
@@ -777,10 +786,10 @@ async def test_count_tokens_preflight_posts_exact_payload_and_returns_count(
         n = await hunt_smoke.count_tokens_preflight(client, _sniff_registry())
 
     assert n == 1234
-    assert str(seen["req"].url) == brain.COUNT_TOKENS_URL
+    assert str(seen["req"].url) == provider.COUNT_TOKENS_URL
     count_body = json.loads(seen["req"].content)
     assert "max_tokens" not in count_body  # count_tokens takes no max_tokens
-    assert count_body["system"] == brain.HUNT_SYSTEM_PROMPT
+    assert count_body["system"] == presets.HUNT_SYSTEM_PROMPT
     assert count_body["thinking"] == {"type": "between_tools"}
     assert count_body["tool_choice"]["disable_parallel_tool_use"] is True
 
@@ -817,10 +826,12 @@ async def test_capturing_transport_tees_only_messages_responses(
 ) -> None:
     raw = FIXTURE.read_bytes()
     inner = httpx2.MockTransport(lambda _r: httpx2.Response(200, content=raw))
-    tee = hunt_smoke.CapturingTransport(inner, brain.MESSAGES_URL)
+    tee = hunt_smoke.CapturingTransport(inner, provider.MESSAGES_URL)
     reg = _sniff_registry()
     async with mock_anthropic(tee) as client:
-        brain_for = brain.adapter_brain_for(client=client, model=brain.SMOKE_MODEL, registry=reg)
+        brain_for = adapter.adapter_brain_for(
+            client=client, model=presets.SMOKE_MODEL, registry=reg
+        )
         conn = await db.connect(tmp_path / "rex.db")
         try:
             await run_hunt(

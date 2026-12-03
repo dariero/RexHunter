@@ -17,7 +17,8 @@ from typing import Any
 import httpx2
 import pytest
 
-from rexhunter import brain, hunt_smoke_thinking, stub
+from rexhunter import hunt_smoke_thinking, stub
+from rexhunter.brain import provider, sse
 
 pytestmark = pytest.mark.anyio
 
@@ -117,7 +118,7 @@ async def test_harness_full_path_runs_offline_and_writes_fixtures(tmp_path: Path
     msg = {"i": 0}
 
     def handler(request: httpx2.Request) -> httpx2.Response:
-        if str(request.url) == brain.COUNT_TOKENS_URL:
+        if str(request.url) == provider.COUNT_TOKENS_URL:
             return httpx2.Response(200, json={"input_tokens": 1234})  # the free pre-flight
         i = msg["i"]
         msg["i"] += 1
@@ -140,8 +141,8 @@ async def test_harness_full_path_runs_offline_and_writes_fixtures(tmp_path: Path
     assert [p.read_bytes() for p in fixtures] == [CALL1, CALL2]  # the raw SSE streams, verbatim
 
     # And a captured fixture re-drives through the streaming assembler (it's a valid replay source).
-    assembler = brain.StreamAssembler()
-    for event in brain.iter_sse_events(fixtures[0].read_bytes()):
+    assembler = sse.StreamAssembler()
+    for event in sse.iter_sse_events(fixtures[0].read_bytes()):
         assembler.feed(event)
     blocks = {b["type"]: b for b in assembler.assembled()["content"]}
     assert (
@@ -155,7 +156,7 @@ async def test_preflight_non_200_stops_before_any_paid_call(tmp_path: Path) -> N
     hit = {"messages": 0}
 
     def handler(request: httpx2.Request) -> httpx2.Response:
-        if str(request.url) == brain.COUNT_TOKENS_URL:
+        if str(request.url) == provider.COUNT_TOKENS_URL:
             return httpx2.Response(400, json={"error": {"message": "bad thinking param"}})
         hit["messages"] += 1
         return httpx2.Response(200, content=CALL1)
@@ -187,7 +188,7 @@ async def test_the_harness_sends_the_pinned_wire(
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         seen.append(request)
-        if str(request.url) == brain.COUNT_TOKENS_URL:
+        if str(request.url) == provider.COUNT_TOKENS_URL:
             return httpx2.Response(200, json={"input_tokens": 1234})
         return httpx2.Response(200, content=[CALL1, CALL2][len(seen) - 2])
 

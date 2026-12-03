@@ -12,11 +12,12 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, hunt_smoke, stub
+from rexhunter import hunt_smoke, stub
 from rexhunter.board.catalogue import EVAL_BOARDS, EVAL_CATALOGUE, GYM_BOARDS, GYM_CATALOGUE
 from rexhunter.board.client import BoardClient
 from rexhunter.board.gym import build_gym
 from rexhunter.board.tools import GYM_SYSTEM_PROMPT, build_registry, gym_seed
+from rexhunter.brain import presets, provider
 
 pytestmark = pytest.mark.anyio
 
@@ -45,7 +46,7 @@ async def test_the_preflight_counts_the_gym_first_body(mock_anthropic: MockAnthr
             client,
             registry,
             territory="gym-greenhouse",
-            thinking=brain.HUNT_THINKING,
+            thinking=presets.HUNT_THINKING,
             system=GYM_SYSTEM_PROMPT,
             seed=gym_seed,
         )
@@ -53,10 +54,10 @@ async def test_the_preflight_counts_the_gym_first_body(mock_anthropic: MockAnthr
     (request,) = sent
     body = json.loads(request.content)
     assert counted == 1234
-    assert str(request.url) == brain.COUNT_TOKENS_URL
+    assert str(request.url) == provider.COUNT_TOKENS_URL
     assert body["system"] == GYM_SYSTEM_PROMPT
     assert body["messages"] == [{"role": "user", "content": gym_seed("gym-greenhouse")}]
-    assert body["thinking"] == brain.HUNT_THINKING
+    assert body["thinking"] == presets.HUNT_THINKING
     assert "max_tokens" not in body and "stream" not in body
     assert hashlib.sha256(request.content).hexdigest() == BODY_8
 
@@ -69,5 +70,5 @@ async def test_the_preflight_without_a_prompt_sends_the_sniff_body(
         await hunt_smoke.count_tokens_preflight(client, stub.build_registry())
 
     (request,) = sent
-    assert json.loads(request.content)["system"] == brain.HUNT_SYSTEM_PROMPT
+    assert json.loads(request.content)["system"] == presets.HUNT_SYSTEM_PROMPT
     assert hashlib.sha256(request.content).hexdigest() == BODY_3

@@ -128,8 +128,8 @@ class ToolRegistry:
         self, fn: ToolFn, *, view: ToolView = default_view, posting_source: bool = False
     ) -> ToolFn:
         """Decorator: register `fn`, deriving its args-model from the signature. `view` renders
-        its results for the model (`brain.project_messages`); without one, the bytes are decoded.
-        `posting_source` marks a tool whose results a catch reference resolves against; its
+        its results for the model (`conversation.project_messages`); without one, the bytes are
+        decoded. `posting_source` marks a tool whose results a catch reference resolves against; its
         signature must be exactly (board: str, posting_id: str), checked here.
 
         Returns the function unchanged — the contract lives in the registry, not in a wrapper.

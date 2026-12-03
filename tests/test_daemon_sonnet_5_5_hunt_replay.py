@@ -25,7 +25,8 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, cost, db, stub
+from rexhunter import cost, db, stub
+from rexhunter.brain import adapter, conversation, presets, sse
 from rexhunter.events import (
     BrainExchangeEvent,
     ThinkingDelta,
@@ -127,8 +128,8 @@ def _streams(run: Run) -> list[bytes]:
 
 
 def _assemble(raw: bytes) -> dict[str, Any]:
-    assembler = brain.StreamAssembler()
-    for event in brain.iter_sse_events(raw):
+    assembler = sse.StreamAssembler()
+    for event in sse.iter_sse_events(raw):
         assembler.feed(event)
     return assembler.assembled()
 
@@ -155,12 +156,12 @@ async def _replay(run: Run, db_path: Path, mock_anthropic: MockAnthropic) -> Rep
     reg.tool(sniff)
     async with mock_anthropic(handler, api_key="replay") as client:
         # The daemon's live brain (`wiring.select_brain_for`), on the recorded model.
-        brain_for = brain.adapter_brain_for(
+        brain_for = adapter.adapter_brain_for(
             client=client,
             model=RECORDED_MODEL,
             registry=reg,
-            max_tokens=brain.HUNT_MAX_TOKENS,
-            thinking=brain.HUNT_THINKING,
+            max_tokens=presets.HUNT_MAX_TOKENS,
+            thinking=presets.HUNT_THINKING,
             stream=True,
         )
         conn = await db.connect(db_path)
@@ -318,4 +319,4 @@ async def test_each_request_sends_back_the_stored_turns(
 def test_the_replay_sends_the_daemon_tool_description() -> None:
     reg = ToolRegistry()
     reg.tool(sniff)
-    assert brain.build_tools(reg) == brain.build_tools(stub.build_registry())
+    assert conversation.build_tools(reg) == conversation.build_tools(stub.build_registry())

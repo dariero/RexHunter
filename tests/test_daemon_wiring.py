@@ -22,7 +22,8 @@ import anthropic
 import httpx2
 import pytest
 
-from rexhunter import brain, cost, db, scheduler, server, stub, wiring
+from rexhunter import cost, db, scheduler, server, stub, wiring
+from rexhunter.brain import adapter, presets, provider
 from rexhunter.decisions import Brain, Context, Decision, HuntComplete, ThinkingSink
 from rexhunter.events import UsageEvent
 from rexhunter.hub import Envelope
@@ -82,12 +83,12 @@ async def test_live_selects_the_streaming_thinking_brain(monkeypatch: pytest.Mon
 
         return brain_for
 
-    monkeypatch.setattr(brain, "adapter_brain_for", spy)
+    monkeypatch.setattr(adapter, "adapter_brain_for", spy)
     brain_for, client = wiring.select_brain_for(stub.build_registry())
     try:
         assert captured["stream"] is True
-        assert captured["thinking"] == brain.HUNT_THINKING
-        assert captured["max_tokens"] == brain.HUNT_MAX_TOKENS
+        assert captured["thinking"] == presets.HUNT_THINKING
+        assert captured["max_tokens"] == presets.HUNT_MAX_TOKENS
         assert brain_for is not stub.stub_brain_for
     finally:
         assert isinstance(client, anthropic.AsyncAnthropic)
@@ -119,7 +120,7 @@ async def test_the_live_daemon_brain_asks_for_summarized_thinking(
             _sse(
                 {
                     "type": "message_start",
-                    "message": {"model": brain.SMOKE_MODEL, "content": [], "usage": {}},
+                    "message": {"model": presets.SMOKE_MODEL, "content": [], "usage": {}},
                 }
             ),
             _sse({"type": "content_block_start", "index": 0, "content_block": needs_help}),
@@ -134,12 +135,12 @@ async def test_the_live_daemon_brain_asks_for_summarized_thinking(
         bodies.append(json.loads(request.content))
         return httpx2.Response(200, content=reply)
 
-    factory = brain.anthropic_client
+    factory = provider.anthropic_client
 
     def offline_client(api_key: str, *, timeout: float) -> anthropic.AsyncAnthropic:
         return factory(api_key, transport=httpx2.MockTransport(handler), timeout=timeout)
 
-    monkeypatch.setattr(brain, "anthropic_client", offline_client)
+    monkeypatch.setattr(provider, "anthropic_client", offline_client)
     brain_for, client = wiring.select_brain_for(stub.build_registry())
     assert client is not None
 
