@@ -16,7 +16,10 @@ injected. Every wait is bounded.
 """
 
 import asyncio
+import inspect
 import json
+import logging
+import sqlite3
 from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
 from contextlib import asynccontextmanager, contextmanager
 from datetime import UTC, datetime, timedelta
@@ -28,7 +31,7 @@ import httpx2
 import pydantic
 import pytest
 
-from rexhunter import db, events
+from rexhunter import db, events, server
 from rexhunter.board.catalogue import GYM_BOARDS, GYM_CATALOGUE
 from rexhunter.board.client import BoardClient
 from rexhunter.board.gym import build_gym
@@ -37,11 +40,14 @@ from rexhunter.decisions import (
     Brain,
     Context,
     Decision,
+    HuntComplete,
     ThinkingSink,
     ToolCallDecision,
 )
+from rexhunter.hub import Hub
 from rexhunter.loop import run_hunt
 from rexhunter.parking import Parking
+from rexhunter.scheduler import run_hunts, run_scheduler
 from rexhunter.tools import ToolRegistry
 
 pytestmark = pytest.mark.anyio
@@ -282,3 +288,226 @@ def test_an_attention_is_no_trajectory_event() -> None:
     assert json.loads(payload) == {"type": "attention", "run_id": "run-a"}
     with pytest.raises(pydantic.ValidationError):
         events.decode_event(payload)
+
+
+async def _runs(db_path: Path) -> list[tuple[Any, ...]]:
+    conn = await db.connect(db_path)
+    try:
+        rows = await conn.execute_fetchall(
+            "SELECT id, outcome, abort_reason FROM runs ORDER BY started_at"
+        )
+    finally:
+        await conn.close()
+    return [tuple(row) for row in rows]
+
+
+async def _log(db_path: Path) -> dict[str, list[tuple[Any, ...]]]:
+    # Every row of every table, so a test can show that a step wrote nothing.
+    conn = await db.connect(db_path)
+    try:
+        tables = await conn.execute_fetchall(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+        )
+    finally:
+        await conn.close()
+    return {str(name): await _rows(db_path, str(name)) for (name,) in tables}
+
+
+def _done(_territory: str) -> Brain:
+    return _scripted(HuntComplete())
+
+
+class _Ticks:
+    """The scheduler's injected sleep: each call is recorded, then waits until the test lets it
+    go, so a test reads the log between two ticks of a territory."""
+
+    def __init__(self) -> None:
+        self.delays: list[float] = []
+        self._go: list[asyncio.Event] = []
+        self._changed = asyncio.Event()
+
+    async def sleep(self, delay: float) -> None:
+        go = asyncio.Event()
+        self.delays.append(delay)
+        self._go.append(go)
+        self._changed.set()
+        await go.wait()
+
+    async def asked(self, count: int) -> None:
+        async with asyncio.timeout(BOUND_S):
+            while len(self.delays) < count:
+                self._changed.clear()
+                await self._changed.wait()
+
+    def release(self, index: int) -> None:
+        self._go[index].set()
+
+
+@asynccontextmanager
+async def _scheduler(
+    db_path: Path, ticks: _Ticks, *, ceiling: float | None = None
+) -> AsyncGenerator[None]:
+    # The daemon's scheduler over one territory, its clock at NOW and its sleep the test's.
+    task = asyncio.create_task(
+        run_scheduler(
+            db_path,
+            {DRIFT: HOUR},
+            brain_for=_done,
+            registry=ToolRegistry(),
+            max_concurrent=1,
+            daemon_spend_ceiling_usd=ceiling,
+            now=lambda: NOW,
+            sleep=ticks.sleep,
+        )
+    )
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.wait({task}, timeout=BOUND_S)
+
+
+async def test_attend_releases_the_hold_once_and_the_next_tick_hunts(tmp_path: Path) -> None:
+    db_path = tmp_path / "rex.db"
+    held = await _plant(db_path, DRIFT, "needs_help", WINDOW_PASSED)
+    ticks = _Ticks()
+    async with _scheduler(db_path, ticks):
+        await ticks.asked(1)  # the first tick found the territory held, and slept its interval
+        assert await _runs(db_path) == [(held, "needs_help", WINDOW_PASSED)]
+        conn = await db.connect(db_path)
+        try:
+            assert await db.attend(conn, held)
+            assert not await db.attend(conn, held)  # once
+            assert not await db.is_held(conn, DRIFT)
+        finally:
+            await conn.close()
+        ticks.release(0)  # the next tick
+        await ticks.asked(2)
+        runs = await _runs(db_path)
+    assert ticks.delays == [HOUR, HOUR]  # no wake in between: the release waits for the tick
+    assert runs[0] == (held, "needs_help", WINDOW_PASSED)
+    assert [row[1:] for row in runs[1:]] == [("completed", None)]
+
+
+async def test_the_hold_survives_a_restart(tmp_path: Path) -> None:
+    # Two starts of the scheduler on the same log: each derives the hold from it.
+    db_path = tmp_path / "rex.db"
+    held = await _plant(db_path, DRIFT, "needs_help", WINDOW_PASSED)
+    for _ in range(2):
+        ticks = _Ticks()
+        async with _scheduler(db_path, ticks):
+            await ticks.asked(1)
+        assert ticks.delays == [HOUR]
+        assert await _runs(db_path) == [(held, "needs_help", WINDOW_PASSED)]
+
+
+async def test_a_held_tick_logs_one_line_and_writes_nothing(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The hold is read before the spend gate: with a ceiling of 0 the gate would refuse too, and
+    # log its own line.
+    db_path = tmp_path / "rex.db"
+    await _plant(db_path, DRIFT, "needs_help", WINDOW_PASSED)
+    before = await _log(db_path)
+    caplog.set_level(logging.INFO, logger="rexhunter")
+    ticks = _Ticks()
+    async with _scheduler(db_path, ticks, ceiling=0.0):
+        await ticks.asked(1)
+        lines = [record.getMessage() for record in caplog.records if record.name == "rexhunter"]
+    assert lines == ["'gym-drift' is held until a human attends its parked run; no hunt"]
+    assert await _log(db_path) == before
+
+
+async def test_the_wave_harness_never_holds(tmp_path: Path) -> None:
+    db_path = tmp_path / "rex.db"
+    held = await _plant(db_path, DRIFT, "needs_help", WINDOW_PASSED)
+    run_ids = await asyncio.wait_for(
+        run_hunts(db_path, [DRIFT], brain_for=_done, registry=ToolRegistry(), max_concurrent=1),
+        BOUND_S,
+    )
+    (run_id,) = run_ids
+    assert await _runs(db_path) == [
+        (held, "needs_help", WINDOW_PASSED),
+        (run_id, "completed", None),
+    ]
+    # Neither the wave harness nor a single hunt takes a hold setting.
+    assert "hold" not in inspect.signature(run_hunts).parameters
+    assert "hold" not in inspect.signature(run_hunt).parameters
+
+
+class _Hub(Hub):
+    """The app's hub, keeping each notification with the count of attention rows another
+    connection read when it came, so a test sees that the POST notifies after its commit."""
+
+    def __init__(self, db_path: Path) -> None:
+        super().__init__()
+        self._db_path = db_path
+        self.notified: list[tuple[str, int]] = []
+
+    def notify(self, payload: str) -> None:
+        reader = sqlite3.connect(self._db_path)
+        try:
+            ((count,),) = reader.execute("SELECT COUNT(*) FROM attention_events").fetchall()
+        finally:
+            reader.close()
+        self.notified.append((payload, int(count)))
+        super().notify(payload)
+
+
+@asynccontextmanager
+async def _app(
+    db_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> AsyncGenerator[tuple[httpx2.AsyncClient, _Hub]]:
+    # The real app over ASGI, with no lifespan: the hub stands in for the lifespan's.
+    hub = _Hub(db_path)
+    monkeypatch.setattr(server, "DB_PATH", str(db_path))
+    monkeypatch.setattr(server.app.state, "hub", hub, raising=False)
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=server.app), base_url="http://rex"
+    ) as client:
+        yield client, hub
+
+
+async def test_the_attend_post_is_guarded_and_notifies_once_after_its_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db_path = tmp_path / "rex.db"
+    conn = await db.connect(db_path)
+    try:
+        await _window_passes(conn)  # a held run, with its trajectory in the log
+        ((held,),) = await conn.execute_fetchall("SELECT id FROM runs")
+    finally:
+        await conn.close()
+    completed = await _plant(db_path, OTHER, "completed", None)
+    runs, trajectory = await _rows(db_path, "runs"), await _rows(db_path, "trajectory_events")
+    async with _app(db_path, monkeypatch) as (client, hub):
+        nothing = await client.post("/attend", json={"run_id": completed})
+        first = await client.post("/attend", json={"run_id": held})
+        second = await client.post("/attend", json={"run_id": held})
+    assert (nothing.status_code, nothing.json()) == (200, {"applied": False})
+    assert (first.status_code, first.json()) == (200, {"applied": True})
+    assert (second.status_code, second.json()) == (200, {"applied": False})
+    attention = events.AttentionEvent(run_id=str(held))
+    assert hub.notified == [(attention.model_dump_json(), 1)]  # once, after the commit
+    # The attention log alone is written (invariant 7).
+    assert await _rows(db_path, "runs") == runs
+    assert await _rows(db_path, "trajectory_events") == trajectory
+    ((_, run_id, kind, payload, _),) = await _rows(db_path, "attention_events")
+    assert (run_id, kind) == (held, "attention")
+    assert events.AttentionEvent.model_validate_json(payload) == attention
+
+
+@pytest.mark.parametrize(
+    "body", [{}, {"run": "x"}, {"run_id": 7}, {"run_id": None}], ids=["empty", "key", "int", "null"]
+)
+async def test_an_attend_body_with_no_run_id_is_refused(
+    body: dict[str, object], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db_path = tmp_path / "rex.db"
+    await _plant(db_path, DRIFT, "needs_help", WINDOW_PASSED)
+    before = await _log(db_path)
+    async with _app(db_path, monkeypatch) as (client, hub):
+        response = await client.post("/attend", json=body)
+    assert response.status_code == 422  # the boundary refuses it (invariant 3)
+    assert hub.notified == []
+    assert await _log(db_path) == before
