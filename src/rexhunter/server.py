@@ -24,7 +24,7 @@ from rexhunter.board.live import live_client
 from rexhunter.board.tools import GYM_SYSTEM_PROMPT, gym_seed
 from rexhunter.brain import provider
 from rexhunter.config import env_float, env_int
-from rexhunter.events import Verdict, VerdictEvent
+from rexhunter.events import AttentionEvent, Verdict, VerdictEvent
 from rexhunter.hub import Envelope, Hub
 from rexhunter.loop import COST_CEILING_USD
 from rexhunter.parking import PARK_WINDOW_S, Choice, Parking
@@ -343,6 +343,32 @@ async def post_intervention(req: InterventionRequest, request: Request) -> dict[
     its wait is over (a second click, a click after the window or after the run closed)."""
     parking: Parking = request.app.state.parking
     return {"applied": parking.resolve(req.run_id, req.choice)}
+
+
+class AttendRequest(BaseModel):
+    """The attend POST body: the one Pydantic boundary its raw bytes cross (inv. 3)."""
+
+    run_id: str
+
+
+@app.post("/attend")
+async def post_attend(req: AttendRequest, request: Request) -> dict[str, bool]:
+    """A human attends a territory held by a parked run that closed with no click (`P4.2`): one
+    guarded append to `attention_events` (`db.attend`), and the scheduler hunts there again at its
+    next tick. No trajectory event and no `runs` write: the run has closed, and only its own task
+    ever wrote to it (invariant 7). {"applied": False} when the run holds nothing: it is not its
+    territory's newest run, it closed another way, or it was attended already."""
+    conn = await db.connect(DB_PATH)
+    try:
+        applied = await db.attend(conn, req.run_id)
+    finally:
+        await conn.close()
+    if applied:
+        # Post-commit (write-ahead, inv 1) and id-less, as a verdict's: every open board repaints,
+        # and the trajectory resume cursor is untouched.
+        hub: Hub = request.app.state.hub
+        hub.notify(AttentionEvent(run_id=req.run_id).model_dump_json())
+    return {"applied": applied}
 
 
 @app.get("/snapshot")

@@ -83,6 +83,19 @@ CREATE TABLE IF NOT EXISTS pen_events (
 );
 CREATE INDEX IF NOT EXISTS idx_pen_events_prey ON pen_events (prey_id, id);
 
+-- The attention log (`P4.2`): NOT run-scoped. A human attends a territory held by a parked run
+-- that closed with no click, after that run has closed and from another writer (the POST
+-- handler), so it cannot be a trajectory event of the run (invariant 7). Append-only: the hold is
+-- derived from it and `runs` at each read, never stored (invariant 5).
+CREATE TABLE IF NOT EXISTS attention_events (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id     TEXT NOT NULL REFERENCES runs(id),
+    type       TEXT NOT NULL,                      -- discriminator, mirrors the payload
+    payload    TEXT NOT NULL,                      -- JSON-serialised AttentionEvent
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_attention_events_run ON attention_events (run_id);
+
 -- Follow-up work queue (ADR pillar 4): a FEAST enqueues a draft_pitch job here, atomically with
 -- the verdict. Picked up by the same background machinery as hunts; the draft (a stub this slice)
 -- lands in `result` for human editing — Rex drafts, never sends (invariant 4).
@@ -387,3 +400,63 @@ async def mark_crashed_runs(conn: aiosqlite.Connection) -> int:
     """The boot sweep (ADR DoD #1), its count of crashed runs: `sweep_open_runs`, which closes a
     parked run at its checkpoint first."""
     return (await sweep_open_runs(conn)).crashed
+
+
+# The closures that hold a territory (`P4.2`): a parked run that closed with no human click. An
+# "ended at intervention" was a click, and the model's own needs_help has no reason.
+UNATTENDED_REASONS: tuple[str, ...] = (
+    "intervention window passed",
+    "daemon shutdown while parked",
+    "process ended while parked",
+)
+
+
+def _sql_text(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+# The hold rule (`P4.2`), over a `runs` row named `runs`: the run is its territory's newest by
+# `started_at`, the order of `latest_run_start` and of the board's tile, it closed as needs_help
+# for one of `UNATTENDED_REASONS`, and no attention row names it. `is_held`, `held_runs` and
+# `attend` read this one fragment. Only the reasons, module constants, are written into its text;
+# every caller's value is bound.
+_HOLDS = (
+    "runs.outcome = 'needs_help'"
+    f" AND runs.abort_reason IN ({', '.join(map(_sql_text, UNATTENDED_REASONS))})"
+    " AND runs.started_at ="
+    " (SELECT MAX(newest.started_at) FROM runs AS newest WHERE newest.territory = runs.territory)"
+    " AND NOT EXISTS"
+    " (SELECT 1 FROM attention_events WHERE attention_events.run_id = runs.id)"
+)
+
+
+async def is_held(conn: aiosqlite.Connection, territory: str) -> bool:
+    """Whether a parked run that closed with no click holds `territory` (`P4.2`): the scheduler's
+    read before each launch, derived from the log at each tick (invariant 5)."""
+    rows = await conn.execute_fetchall(
+        f"SELECT 1 FROM runs WHERE runs.territory = ? AND {_HOLDS}", (territory,)
+    )
+    return bool(rows)
+
+
+async def held_runs(conn: aiosqlite.Connection) -> dict[str, str]:
+    """Each held territory's holding run id (`P4.2`): the board's read."""
+    rows = await conn.execute_fetchall(
+        f"SELECT runs.territory, runs.id FROM runs WHERE {_HOLDS} ORDER BY runs.territory, runs.id"
+    )
+    return {str(row[0]): str(row[1]) for row in rows}
+
+
+async def attend(conn: aiosqlite.Connection, run_id: str) -> bool:
+    """A human attends the run (`P4.2`). One guarded statement appends an `AttentionEvent` naming
+    it only while the run holds its territory, so a second click, or a click on a run that holds
+    nothing, writes nothing. True when it applied. One statement, not a read then a write: SQLite
+    serialises writers, so of two clicks at once the second finds the first one's row."""
+    event = events.AttentionEvent(run_id=run_id)
+    cursor = await conn.execute(
+        "INSERT INTO attention_events (run_id, type, payload, created_at)"
+        f" SELECT runs.id, ?, ?, ? FROM runs WHERE runs.id = ? AND {_HOLDS}",
+        (event.type, event.model_dump_json(), utcnow(), run_id),
+    )
+    await conn.commit()
+    return cursor.rowcount == 1

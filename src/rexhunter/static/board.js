@@ -28,6 +28,14 @@ board.addEventListener('click', async (ev) => {
     refresh();
     return;
   }
+  // Attend a held territory (`P4.2`): the click is a row in the attention log.
+  const attend = ev.target.closest('button[data-attend]');
+  if(attend){
+    await fetch('/attend', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({run_id: attend.dataset.attend})});
+    refresh();
+    return;
+  }
   const btn = ev.target.closest('button[data-verdict]');
   if(!btn) return;
   const verdict = btn.dataset.verdict;

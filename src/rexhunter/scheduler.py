@@ -93,6 +93,7 @@ async def _bounded_hunt(
     daemon_spend_ceiling_usd: float | None = None,
     daemon_spend_since: Callable[[], datetime] | None = None,
     wrap_up: bool = False,
+    hold: bool = False,
     park_window_s: float | None = None,
     parking: Parking | None = None,
     publish: db.PublishFn | None = None,
@@ -105,11 +106,18 @@ async def _bounded_hunt(
     loudly, contained so it cannot cancel siblings; under DoD #2 it never happens).
     `daemon_spend_since` gives the window's first instant at each check (`run_scheduler`'s rolling
     day, `P5.1`); `None` folds the whole log. A hunt that parks (`P4.1`) keeps its slot and its
-    connection while it waits.
+    connection while it waits. With `hold` (`run_scheduler`'s, `P4.2`) it first reads whether a
+    parked run that closed with no click holds the territory; while one does, it starts no run,
+    writes nothing and returns `None`.
     """
     async with sem:  # surplus hunts wait here for a slot (bound + connection cap)
         conn = await db.connect(db_path)  # one writer connection per run (invariant 7)
         try:
+            # The hold (`P4.2`), read first, before the spend gate, and derived from the log at
+            # each tick (invariant 5): a held territory waits for a human, not for money.
+            if hold and await db.is_held(conn, territory):
+                logger.info("%r is held until a human attends its parked run; no hunt", territory)
+                return None
             # The id-scoped budget gate (Tiny Arms for money, inv 4): fold EVERY run's spend from
             # the log (inv 5) BEFORE starting this run. Over the ceiling → refuse to launch (no
             # run_hunt, no start_run, no spend). Inside run_hunt the same fold runs again before
@@ -251,7 +259,10 @@ async def run_scheduler(
     brain attempt, "daemon spend ceiling" ("cost ceiling" when its own ceiling is crossed too,
     checked first; W3.2-C1). Set the daemon ceiling `None` to disarm. `wrap_up` reaches every
     hunt's `run_hunt` (`P5.1`), and so do `park_window_s` and `parking` (`P4.1`), which turn park
-    on for the daemon's hunts; `run_hunts` passes neither."""
+    on for the daemon's hunts; `run_hunts` passes neither. Each launch reads the territory's hold
+    first (`P4.2`): while a parked run that closed with no click holds it, the territory starts no
+    run and sleeps its interval, and a human's Attend releases it at its next tick; `run_hunts`
+    never holds."""
     boot = await db.connect(db_path)
     try:
         # Each territory's newest run start, read once (`P5.1`), so a restart waits out the rest
@@ -285,6 +296,7 @@ async def run_scheduler(
                 daemon_spend_ceiling_usd=daemon_spend_ceiling_usd,
                 daemon_spend_since=daemon_spend_since,
                 wrap_up=wrap_up,
+                hold=True,
                 park_window_s=park_window_s,
                 parking=parking,
                 publish=publish,

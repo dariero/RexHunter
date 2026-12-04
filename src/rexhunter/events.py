@@ -345,3 +345,13 @@ def decode_verdict_event(payload: str) -> VerdictEvent:
     """Invariant-3 read crossing for the pen log — the sibling of decode_event for the trajectory
     log. Raw bytes from a durable, possibly stale row -> typed VerdictEvent, or ValidationError."""
     return VerdictEvent.model_validate_json(payload)
+
+
+class AttentionEvent(_Event):
+    """A human attends a territory held by a parked run that closed with no click (`P4.2`): a row
+    of `attention_events`, appended by `POST /attend`. Like a verdict, it is not a trajectory event:
+    it comes after the run has closed, from another writer (invariant 7). It names the run, and
+    db.py's hold rule reads that column alone, never the payload."""
+
+    type: Literal["attention"] = "attention"
+    run_id: str
