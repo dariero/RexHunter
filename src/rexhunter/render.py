@@ -92,8 +92,9 @@ def _tile_state(tile: TerritoryView) -> str:
     hunted, "dormant" (the 2b deferral, closed). "completed" is a fresh kill. Everything else,
     crashed / needs_help / aborted and any unknown future outcome, is cracked earth: the
     attention-demanding tile (a parked run that closes without a resume lands here too, as
-    needs_help), doubling as the fail-visible fallback that keeps this total (an unrecognised
-    closure demands attention, never hides)."""
+    needs_help, and one that closed with no click draws Attend until a human attends, `P4.2`),
+    doubling as the fail-visible fallback that keeps this total (an unrecognised closure demands
+    attention, never hides)."""
     if tile.latest_outcome is None:
         if tile.waiting:
             return "waiting"
@@ -103,12 +104,19 @@ def _tile_state(tile: TerritoryView) -> str:
     return "cracked-earth"
 
 
+def _attend(run_id: str) -> str:
+    # A held tile's one action (`P4.2`): board.js POSTs the run id to /attend. The tile keeps its
+    # state; the button alone marks the hold.
+    return f'<button data-attend="{_esc(run_id)}">Attend</button>'
+
+
 def _territory_tile(tile: TerritoryView) -> str:
     # The state rides a data-tile attribute the CSS paints (sprite art is a later step); the
     # territory name is config/scrape-adjacent input and crosses _esc like everything else (inv 3).
+    attend = "" if tile.held_run is None else _attend(tile.held_run)
     return (
         f'<article class="tile" data-tile="{_tile_state(tile)}">'
-        f'<span class="territory">{_esc(tile.territory)}</span></article>'
+        f'<span class="territory">{_esc(tile.territory)}</span>{attend}</article>'
     )
 
 

@@ -19,6 +19,7 @@ import asyncio
 import inspect
 import json
 import logging
+import re
 import sqlite3
 from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
 from contextlib import asynccontextmanager, contextmanager
@@ -31,7 +32,7 @@ import httpx2
 import pydantic
 import pytest
 
-from rexhunter import db, events, server
+from rexhunter import db, events, render, server, viewstate
 from rexhunter.board.catalogue import GYM_BOARDS, GYM_CATALOGUE
 from rexhunter.board.client import BoardClient
 from rexhunter.board.gym import build_gym
@@ -49,6 +50,7 @@ from rexhunter.loop import run_hunt
 from rexhunter.parking import Parking
 from rexhunter.scheduler import run_hunts, run_scheduler
 from rexhunter.tools import ToolRegistry
+from rexhunter.view import Phase, TerritoryView, ViewState
 
 pytestmark = pytest.mark.anyio
 
@@ -511,3 +513,54 @@ async def test_an_attend_body_with_no_run_id_is_refused(
     assert response.status_code == 422  # the boundary refuses it (invariant 3)
     assert hub.notified == []
     assert await _log(db_path) == before
+
+
+_TILE = re.compile(
+    r'<article class="tile" data-tile="([^"]+)"><span class="territory">([^<]+)</span>'
+    r"(.*?)</article>"
+)
+
+
+async def _tiles(db_path: Path) -> dict[str, tuple[str, str]]:
+    # Each tile's drawn state and what follows its name, by territory, as the browser gets it.
+    conn = await db.connect(db_path)
+    try:
+        state = await viewstate.build_viewstate(conn, NOW, schedule=(DRIFT, OTHER))
+    finally:
+        await conn.close()
+    return {
+        territory: (tile, rest) for tile, territory, rest in _TILE.findall(render.render(state))
+    }
+
+
+async def test_a_held_tile_shows_attend_until_the_click(tmp_path: Path) -> None:
+    db_path = tmp_path / "rex.db"
+    held = await _plant(db_path, DRIFT, "needs_help", WINDOW_PASSED)
+    await _plant(db_path, OTHER, "needs_help", "ended at intervention")  # cracked earth, no hold
+    assert await _tiles(db_path) == {
+        DRIFT: ("cracked-earth", f'<button data-attend="{held}">Attend</button>'),
+        OTHER: ("cracked-earth", ""),
+    }
+    conn = await db.connect(db_path)
+    try:
+        assert await db.attend(conn, held)
+    finally:
+        await conn.close()
+    assert await _tiles(db_path) == {DRIFT: ("cracked-earth", ""), OTHER: ("cracked-earth", "")}
+
+
+def test_the_held_run_id_crosses_the_escape() -> None:
+    tile = TerritoryView(
+        territory=DRIFT, latest_outcome="needs_help", last_started_at="t", held_run='r"<&>'
+    )
+    state = ViewState(
+        high_water=0, runs=(), pen=(), spent_usd=0.0, phase=Phase.DAY, territories=(tile,)
+    )
+    assert '<button data-attend="r&quot;&lt;&amp;&gt;">Attend</button>' in render.render(state)
+
+
+def test_the_board_posts_an_attend_click() -> None:
+    script = (Path(render.__file__).parent / "static" / "board.js").read_text()
+    assert "closest('button[data-attend]')" in script
+    assert "fetch('/attend'" in script
+    assert "run_id: attend.dataset.attend" in script

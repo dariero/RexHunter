@@ -23,7 +23,7 @@ from datetime import datetime, timedelta
 
 import aiosqlite
 
-from rexhunter import events, verdicts, view
+from rexhunter import db, events, verdicts, view
 from rexhunter.view import LogRow, TerritoryView, ViewState
 
 # The columns the payload union does not carry (the reducer needs id/seq/run_id/created_at alongside
@@ -128,6 +128,7 @@ async def build_viewstate(
     ) as cursor:
         latest = await cursor.fetchall()
     parked = {run.run_id for run in runs if run.park is not None}
+    held = await db.held_runs(conn)  # the hold (`P4.2`): the rule the scheduler and the POST read
     merged = {tile.territory: tile for tile in state.territories}  # the dormant base
     for r in latest:
         merged[str(r[0])] = TerritoryView(
@@ -135,6 +136,7 @@ async def build_viewstate(
             latest_outcome=None if r[1] is None else str(r[1]),
             last_started_at=str(r[2]),
             waiting=r[1] is None and str(r[3]) in parked,
+            held_run=held.get(str(r[0])),
         )
     territories = tuple(sorted(merged.values(), key=lambda tile: tile.territory))
     state = dataclasses.replace(state, runs=tuple(runs), territories=territories)

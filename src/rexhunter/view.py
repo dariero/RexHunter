@@ -146,12 +146,14 @@ class TerritoryView:
     ``latest_outcome`` None with a real ``last_started_at`` = that latest run is still live — the
     None/None pairing is what lets Step 5 tell a dormant tile from an open hunt. ``waiting``
     (`P4.1`): that open run is parked, waiting for a human; the assembler sets it from the run's
-    folded park."""
+    folded park. ``held_run`` (`P4.2`): the id of the parked run that closed with no click and
+    holds the territory until a human attends; the assembler sets it from ``db.held_runs``."""
 
     territory: str
     latest_outcome: str | None
     last_started_at: str | None
     waiting: bool = False
+    held_run: str | None = None
 
 
 @dataclass(frozen=True)
