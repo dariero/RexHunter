@@ -147,15 +147,23 @@ current position; this is the entry point, not a one-file answer. Slices are nam
 `P3`); say the slice-ID, or "the slice after `P2.2`". Don't start a slice until the prior
 slice's gate (ADR Definition-of-done) is green.
 
-**Current position (3 Dec 2026, after PR #40):** slice `S2 · Brain split`, the second of the
-stabilisation roadmap Darie approved on 1 Dec (`S1`, `S2`, `P4.2`, `S3`, `P4.3`, `P5.3`, `P5.4`),
-has landed (PR #40). A pure move, with no change in behaviour or on the wire: brain.py's six
-concerns are now the six modules of the `brain/` package (`provider`, `presets`, `boundary`, `sse`,
-`conversation`, `adapter`), whose `__init__.py` holds its docstring alone, and every caller and test
-reaches a name through the module that defines it. `tests/test_architecture.py` pins the package's
-shape, the adapter module on top inside it, and one home per name, so a moved name cannot come back
-through its old home. Next is `P4.2 · Attention record`. Before it, `S1 · Contracts out of the loop`
-(PR #39) moved the error taxonomy to `errors.py`, the decision types and the terminal tools to
+**Current position (4 Dec 2026, after PR #41):** slice `P4.2 · Attention record`, the third of
+the stabilisation roadmap Darie approved on 1 Dec (`S1`, `S2`, `P4.2`, `S3`, `P4.3`, `P5.3`,
+`P5.4`), has landed (PR #41), with her five picks of 4 Dec. A parked run that closes with no human
+click (its window passing, a shutdown or a crash while parked) holds its territory: the daemon's
+scheduler starts no run there until a human attends, so a territory that drifts no longer parks
+again every cycle. `POST /attend {run_id}` is the human's act, one guarded append to
+`attention_events`, a log that is not run-scoped, so it writes no trajectory event and no `runs`
+row; the board draws Attend on the held tile, which stays cracked earth, and the release takes
+effect at the territory's next tick. The hold is derived from the log at each tick, by one rule that
+the scheduler, the POST's guard and the board share, so it survives a restart; the wave harness and
+the replays never hold. No request changed: bodies 1 to 15 are byte-identical. Next is
+`S3 · Loop shape`. Before it, `S2 · Brain split` (PR #40), a pure move, made brain.py's six
+concerns the six modules of the `brain/` package (`provider`, `presets`, `boundary`, `sse`,
+`conversation`, `adapter`), whose `__init__.py` holds its docstring alone, and
+`tests/test_architecture.py` pins the package's shape, the adapter module on top inside it, and one
+home per name. Before that, `S1 · Contracts out of the loop` (PR #39) moved the error taxonomy to
+`errors.py`, the decision types and the terminal tools to
 `decisions.py`, and the brain selector and the paid gate to `wiring.py`, and pinned the import
 layers. Before those, slice `P5.2 · Catch target` (Darie's picks of 30 Nov) landed, with its ADR
 row, paragraph, DoD #5 clause and accepted limit. Prey is a role whose
@@ -191,9 +199,8 @@ daemon reads its boards from a local JSON file that
 `REXHUNTER_LIVE_BOARDS` names, once per start and through one strict model, `{"boards": [{"name":
 "quokka-labs", "ats": "greenhouse", "token": "quokkalabs"}]}` for example, where a Lever entry may
 add `"region": "eu"` and no entry names a host. Without a valid file `REXHUNTER_BOARDS=live` refuses
-to start. The file and the first live GET are Darie's. Open: a record of attention for a park that
-closed, parking on the model's own `needs_help` with a human's guidance text, extraction with strict
-mode (`P5`), and eval tier 3.
+to start. The file and the first live GET are Darie's. Open: parking on the model's own
+`needs_help` with a human's guidance text, extraction with strict mode (`P5`), and eval tier 3.
 
 **Build log:** `docs/build-log.md` has one entry per slice and upgrade wave, with the commits, the
 forks and who chose them, the tests, the mutants and the wire baselines. Read it when a task needs

@@ -1703,3 +1703,50 @@ pins the package's sibling imports below the adapter, the adapter's module read 
 or which module holds which name; the one-home rule does not scope local names, so a local that
 shadows an import can only add a false red. 1029 tests pass at `ad12e6b` (1020 at `d5e1901`), with 0
 warnings. No subagent, workflow or advisor call. *Next: `P4.2 · Attention record`.*
+
+**▶ P4.2 · the attention record – ✅ done on branch `p42-attention` (`9a79509`, 2026-12-04), PR
+#41.** The third slice of the stabilisation roadmap Darie approved on 1 Dec 2026, 13:32 AEDT, with
+her five picks of 4 Dec, 15:01 AEDT (P42-H H-a, P42-A A-a, P42-S S-a, P42-R R-b, P42-U U-a) and its
+ADR text. rex-orchestrator settled the test edits, the DEFAULTs and the wording on 4 Dec under
+Darie's delegation. No API call or network request of any kind; no request body or header changed.
+**Why:** the stub daemon re-parked gym-drift every cycle (its keyword baseline lists page 1 again,
+and each park waits 120 s), and "until attended" read as until the territory's next completed run,
+with no record of attention kept. **What holds** (`fa100e5`): a run holds its territory when it is
+the territory's newest run by `started_at`, it closed as needs_help for one of
+`db.UNATTENDED_REASONS` ("intervention window passed", "daemon shutdown while parked", "process
+ended while parked"), and no row of the new `attention_events` log names it. "Ended at
+intervention" was a click, and the model's own needs_help, completed, aborted and crashed hold
+nothing. One SQL fragment, `db._HOLDS`, is the rule; `is_held`, `held_runs` and `attend` each build
+on it. `attention_events` has the pen log's shape and is not run-scoped, since an attention comes
+after the run has closed, from the POST handler (invariant 7); its payload, `events.AttentionEvent`,
+is outside the trajectory union. The hold is derived from the log at each read and never stored
+(invariant 5), so it survives a restart. **What releases** (`73fadea`): with `run_scheduler`'s
+`hold=True`, `_bounded_hunt` reads the hold right after its connection opens and before the spend
+gate; a held launch logs one line, starts no run, writes nothing and returns None, and the territory
+sleeps its interval. `POST /attend {run_id}` crosses one Pydantic model and calls `db.attend`, one
+`INSERT … SELECT … WHERE runs.id = ? AND <rule>` whose rowcount says whether it applied, so two
+clicks at once write one row; it notifies the hub after the commit, only when it applied, and
+writes no trajectory event and no `runs` row. A release takes effect at the territory's next tick,
+with no wake. `run_hunts` (the wave harness), `run_hunt` and the replays never hold. **The board**
+(`17bc308`): `TerritoryView.held_run`, set by the viewstate from `db.held_runs`; a held tile draws
+an Attend button whose run id crosses `_esc`, and stays cracked earth, so P4.1's tile tests pass
+unedited; board.js POSTs the click. **ADR** (`9a79509`): the `P4.2` row, P4.1's note with "until
+attended" made literal, the click row's trigger cut to "A click is lost", and a row for a released
+territory that hunts at its next deadline, each Darie's text word for word. **Wire:** bodies 1 to 15
+and their headers byte-identical to `b7bfe63`'s after every commit (every request of the full suite,
+compared per test, the timing-dependent live daemon test inside its six-row union); the five
+recorded-run replays pass, and `tests/fixtures` is unchanged. **Tests:** tests/test_attention.py, 27
+cases in three sections, one per commit: on `b7bfe63` 26 red and the wave-harness pin green, and
+each commit's cases red on its parent (15, 8 and 3). P42-PP1, tests/test_scheduler.py:407, adds
+`attention_events` to the exact-schema pin, and its comment names it a log, not a schedule; no other
+existing test changed. Mutants, each on its own copy of the scratch tree that `17bc308` equals but
+for `AttentionEvent`'s docstring: P42-MP1 to MP24 each turn red, among them a reason dropped or
+added, the newest or the attention clause dropped, the scheduler not holding, the wave harness
+holding, `attend` as a read then a write, a notify before the commit or with nothing applied, the
+hold read after the spend gate, a held launch that hunts, and the button on every tile; MP14, the
+needs_help clause dropped, survived until a case for an aborted run with an unattended reason was
+added. **Still open:** the ADR still names brain.py at rexhunter-adr.md:7 and :265 (Darie's); two
+runs of one territory with one `started_at` each count as its newest, while the tile shows one of
+them, so a tie can draw Attend on a fresh-kill tile; INFERRED unreachable in one daemon, whose
+territory loop starts one run at a time (for the planner). 1056 tests pass at `9a79509` (1029 at
+`b7bfe63`), with 0 warnings. No subagent, workflow or advisor call. *Next: `S3 · Loop shape`.*
